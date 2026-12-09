@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <string.h>
 #include "vidDefs.h"
+#define AY_TABLE __not_in_flash("ay")
+#include "ay.h"
 
 // 640 x 480 at 60 Hz HDMI from HSTX, with sound in data islands.
 //
@@ -63,7 +65,7 @@ static uint32_t isl_audio[HDMI_ISLAND_WORDS];
 // line (1 or 2 samples, as the bring-up demo), 4 packs four samples and sends a packet on
 // about one line in three.
 volatile uint8_t gAudioSource = 3;   // 0 silence, 1 1 kHz test tone, 2 hdmiAudioPush() ring,
-                                     // 3 the 2068's beeper
+                                     // 3 the 2068's beeper and AY
 volatile uint8_t gAudioPack = 1;
 static unsigned audio_credit, iec_frame, tone_phase;
 static int16_t tone_wave[48];
@@ -86,18 +88,28 @@ bool hdmiAudioPush(int16_t l, int16_t r) {
     return true;
 }
 
-// ---- the 2068's beeper
-// busSnoop.c (core 1) queues each change of port FE's speaker and MIC bits with the
-// microsecond timer. Each 48 kHz sample is the average level over its 20.83 us window
-// (125 units of 1/6 us), taken BEEP_DELAY_US behind real time so every change in the
-// window has arrived. Timer and audio clock run from the same crystal, so the delay
-// stays fixed. A high-pass at about 30 Hz takes the DC out, as the 2068's output
-// capacitor does. Speaker counts 4, MIC 1, as their resistors weight them.
+// ---- the 2068's sound: beeper and AY
+// busSnoop.c (core 1) queues each change of port FE's speaker and MIC bits, and each
+// AY register write, with the microsecond timer. Each 48 kHz sample covers a 20.83 us
+// window (125 units of 1/6 us), taken BEEP_DELAY_US behind real time so everything in
+// the window has arrived. Timer and audio clock run from the same crystal, so the
+// delay stays fixed.
+//   - Beeper: the average level over the window. Speaker counts 4, MIC 1, as their
+//     resistors weight them.
+//   - AY: register writes up to the window's end are applied, then ay.h makes the
+//     sample.
+// The two are mixed and high-passed at about 30 Hz, which takes the DC out as the
+// 2068's output capacitor does.
 #define BEEP_RING 1024
 #define BEEP_DELAY_US 3000
 #define BEEP_AMPLITUDE 7000.0f
+#define AY_RING 1024
+#define AY_GAIN 0.7f                   // three channels at full volume: about 21000
 extern "C" volatile uint32_t gBeepTime[BEEP_RING], gBeepWr, gBeepRd;
 extern "C" volatile uint8_t gBeepBits[BEEP_RING];
+extern "C" volatile uint32_t gAyTime[AY_RING], gAyWr, gAyRd;
+extern "C" volatile uint16_t gAyWrite[AY_RING];
+static ay_t ay;
 static uint32_t beep_t6;          // window start, in 1/6 us (wraps; compared by difference)
 static unsigned beep_level;       // 0..5
 static float beep_x1, beep_y1;    // high-pass state
@@ -112,6 +124,8 @@ static int16_t __not_in_flash_func(beep_sample)(void) {
         // Start BEEP_DELAY_US back, dropping changes queued before now.
         beep_running = true;
         gBeepRd = gBeepWr;
+        gAyRd = gAyWr;
+        ay_reset(&ay);
         beep_t6 = (timer0_hw->timerawl - BEEP_DELAY_US) * 6u;
         beep_x1 = beep_y1 = 0;
     }
@@ -131,8 +145,20 @@ static int16_t __not_in_flash_func(beep_sample)(void) {
     __dmb();
     gBeepRd = r;
     acc += beep_level * (end - t);
+
+    uint32_t a = gAyRd;
+    while (a != gAyWr) {
+        if ((int32_t)(gAyTime[a % AY_RING] * 6u - end) >= 0)
+            break;
+        uint16_t w = gAyWrite[a % AY_RING];
+        ay_write(&ay, w >> 8, w & 0xff);
+        a++;
+    }
+    __dmb();
+    gAyRd = a;
+
     beep_t6 = end;
-    float x = acc * (2.0f * BEEP_AMPLITUDE / (125.0f * 5.0f));
+    float x = acc * (2.0f * BEEP_AMPLITUDE / (125.0f * 5.0f)) + ay_sample(&ay) * AY_GAIN;
     float y = x - beep_x1 + 0.996f * beep_y1;
     beep_x1 = x;
     beep_y1 = y;

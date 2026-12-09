@@ -7,10 +7,10 @@ screen, and sends 640 × 480 at 60 Hz over HDMI.
 
 It starts from Jeff's HDMI sketch for the same card. His version, as received, is the
 first commit. That version ran out of time per line once HDMI sound was added; this one
-draws every TS2068 mode with sound, using about a quarter of one core.
+draws every TS2068 mode, plays the beeper and AY, and uses under half of one core.
 
 > **Early work.** It has been tested on one card and one TS2068 (below). The 2068's
-> beeper plays over HDMI; its AY sound chip doesn't yet.
+> beeper and AY sound chip both play over HDMI.
 
 ## What was tested
 
@@ -23,6 +23,7 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
 - a fast `BORDER` loop, with no writes missed
 - ULAplus: 16 palette entries set from BASIC, including the border
 - beeper sound over HDMI: key clicks, `BEEP`, and a scale of `BEEP`s
+- AY sound over HDMI, from BASIC's `SOUND`: tones, noise and envelopes
 
 **On USB alone, with the sketch's test screens:**
 - every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
@@ -54,7 +55,7 @@ position *n* + 3, and the key slots line up at 2068 position 6.
 | Core | Job |
 | --- | --- |
 | Core 1 | The bus, in `busSnoop.c`, with interrupts off so nothing can make it miss a write. It waits for each Z80 write and reads address and data straight off the GPIOs. |
-| Core 0 | Video and sound, run from the per-line DMA interrupt at top priority, plus USB. They take about 28% of the core with the beeper on. |
+| Core 0 | Video and sound, run from the per-line DMA interrupt at top priority, plus USB. They take about 43% of the core with the beeper and AY on. |
 
 **What core 1 acts on:**
 - memory writes to 4000h–7FFFh, which go into the screen copy unless port F4 or a
@@ -62,6 +63,7 @@ position *n* + 3, and the key slots line up at 2068 position 6.
 - port FFh (video mode, 64-column colour)
 - port FEh (border, and the beeper and MIC bits)
 - port F4h (paging)
+- ports F5h and F6h (the AY)
 - ports FDh and FCh (Megabank)
 - the ULAplus ports BF3Bh and FF3Bh
 
@@ -126,7 +128,7 @@ Arduino default) or at -O2 gives the same numbers.
 | 0 | silence |
 | 1 | 1 kHz test tone |
 | 2 | samples pushed with `hdmiAudioPush(left, right)` |
-| 3 | the 2068's beeper (the default) |
+| 3 | the 2068's beeper and AY (the default) |
 
 **The beeper:**
 - Core 1 stamps each change of port FEh's speaker bit (bit 4) and MIC bit (bit 3) with
@@ -142,8 +144,18 @@ Arduino default) or at -O2 gives the same numbers.
 **Source 2** reads a 1,024-sample ring that is filled at 48 kHz. It plays silence and
 counts underruns when the ring runs dry.
 
-**The AY sound chip** is next. The bus snooper already sees its register writes on ports
-F5h and F6h, but turning them into sound needs an AY emulation.
+**The AY sound chip:**
+- Core 1 stamps each AY register write (OUT F5h selects the register, OUT F6h writes
+  it) and queues it, the same way.
+- `ay.h` emulates the AY-3-8912 at its own internal rate: the 2068's 1.764 MHz AY clock
+  divided by 8, 220.5 kHz. It covers the three tone channels, noise, all 16 envelope
+  shapes, the mixer, and the chip's 16-step volume curve.
+- Each 48 kHz sample averages the 4 or 5 AY steps inside it, so high notes don't fold
+  back as harsh lower tones.
+- Writes are applied at their moment, 3 ms behind real time, and the AY is mixed with
+  the beeper before the high-pass filter.
+- `test/test_ay.c` checks pitches, every envelope shape, envelope speed, noise and the
+  mixer on the host.
 
 ## Build and flash
 
@@ -160,7 +172,7 @@ upload) writes the new firmware.
 
 **Status line:** USB serial at 115200 prints, once a second:
 - the mode, ULAplus state and border colour
-- the audio source and beeper changes per second
+- the audio source, and beeper changes and AY writes per second
 - bus writes per second: all, screen, I/O
 - the worst line render and slot fill
 - video load on core 0
@@ -178,10 +190,14 @@ upload) writes the new firmware.
 | b | the last 32 I/O writes from the 2068 |
 | g | the bus pins' current levels |
 
-The host test for the packet code:
+The host tests, for the packet code and the AY:
 
 ```bash
 cc -std=c11 -O2 -Wall -o /tmp/test_fast test/test_fast.c && /tmp/test_fast
+```
+
+```bash
+cc -std=c11 -O2 -Wall -o /tmp/test_ay test/test_ay.c && /tmp/test_ay
 ```
 
 ## License

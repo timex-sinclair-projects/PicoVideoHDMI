@@ -6,7 +6,9 @@
 //   - a memory write to 4000h-7FFFh goes into gDfRam (DF1 at 0, DF2 at 2000h), unless
 //     port F4 or a TS-2068 Megabank bank has that chunk paged away from the home bank;
 //   - an I/O write to FFh (video mode, 64-column colour), FEh (border and beeper), F4h (paging),
-//     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh updates the video state.
+//     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh updates the video state;
+//   - an I/O write to F5h/F6h (the AY's register select and data) is queued for the
+//     AY emulator.
 // Port decoding follows PicoVideo 4.6's busMain.c.
 //
 // Pins (card rev 0.2, pins.h): D0-D7 GPIO0-7, A0-A3 GPIO8-11, A15..A4 GPIO20-31
@@ -60,6 +62,25 @@ static inline __attribute__((always_inline)) void beepChange(uint8_t bits) {
     gBeepWr = w + 1;
 }
 
+// AY: each register write (OUT F5h selects the register, OUT F6h writes it), stamped the
+// same way, for the AY emulator on core 0.
+#define AY_RING 1024
+volatile uint32_t gAyTime[AY_RING];
+volatile uint16_t gAyWrite[AY_RING];   // register << 8 | value
+volatile uint32_t gAyWr, gAyRd, gAyWrites;
+static uint8_t ayReg;
+
+static inline __attribute__((always_inline)) void ayWrite(uint8_t data) {
+    uint32_t w = gAyWr;
+    gAyWrites++;
+    if (w - gAyRd >= AY_RING)
+        return;
+    gAyTime[w % AY_RING] = timer0_hw->timerawl;
+    gAyWrite[w % AY_RING] = (uint16_t)(ayReg << 8 | data);
+    __dmb();
+    gAyWr = w + 1;
+}
+
 static unsigned char mbReg, mbOwn2, mbOwn3;
 #define MB_OWNED(own) ((unsigned char)((own) - 1) < 253)
 
@@ -108,6 +129,8 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
         gTsRegFE = data;
         break;
     case 0xF4: gTsRegF4 = data; break;
+    case 0xF5: ayReg = data; return;
+    case 0xF6: ayWrite(data); return;
     case 0xFD: mbReg = data; break;
     case 0xFC:
         if (mbReg == 2) mbOwn2 = data;
