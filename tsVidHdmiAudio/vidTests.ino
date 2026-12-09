@@ -10,8 +10,9 @@ extern unsigned short gFlashCtr;
 extern unsigned char gFlashMask;
 extern bool gUlaActive;
 
-// extern volatile uint32_t max_render_us;
-// extern volatile uint32_t last_render_us;
+extern volatile uint32_t gStatRenderMax, gStatFillMax, gStatBusy, gStatTotal;
+extern volatile uint32_t gStatSlotLate, gStatRenderLate, gStatFrames;
+extern volatile uint8_t gAudioSource, gAudioPack;
 
 
 void do80ColMode(void){
@@ -148,62 +149,70 @@ void doCol64A(void){
     gVidMode = VID_64A;
 }
 
-void testMain(void){
-char serIn;
+// Non-blocking: loop() on core 0 calls this over and over; video runs in its interrupt. With the bus connected the
+// 2068 owns the screen; the number keys draw Jeff's test patterns over it.
+void testPoll(void){
 static uint32_t last_print = 0;
+static bool menuShown = false;
+static uint32_t lastWrites = 0, lastScreen = 0, lastIo = 0;
+extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[32], gBusIoLogN;
 
-    while(!Serial){
-        ;
+    if (!Serial) {
+        menuShown = false;
+        return;
+    }
+    if (!menuShown) {
+        menuShown = true;
+        Serial.println("1-5. Jeff's test screens: DF1, DF2, 64 col, 64 col + attrs, 80 col text");
+        Serial.println("h. hi-colour test   t/f. ULAplus on/off");
+        Serial.println("a. audio: silence, 1 kHz tone, push ring   p. 1 or 4 samples a packet");
+        Serial.println("b. last 32 I/O writes from the 2068   g. bus pin levels");
     }
 
-    gUlaActive = false;
+    if (millis() - last_print >= 1000) {
+        last_print = millis();
+        float mhz = clock_get_hz(clk_sys) / 1e6f;
+        uint32_t r = gStatRenderMax, f = gStatFillMax;
+        gStatRenderMax = 0; gStatFillMax = 0;
+        uint32_t frames = gStatFrames; gStatFrames = 0;
+        uint32_t total = gStatTotal ? gStatTotal : 1;
+        uint32_t w = gBusWrites, sw = gBusScreenWrites, io = gBusIoWrites;
+        Serial.printf("mode %d ula %d border %d | bus writes/s %lu, screen %lu, io %lu | render worst %.2f us,"
+                      " slot worst %.2f us, video %.1f%% of core 0 | %lu frames/s, late %lu/%lu\n",
+                      gVidMode, gUlaActive, gBorderColor >> 3, w - lastWrites, sw - lastScreen, io - lastIo,
+                      r / mhz, f / mhz, 100.0f * gStatBusy / total, frames, gStatSlotLate, gStatRenderLate);
+        lastWrites = w; lastScreen = sw; lastIo = io;
+    }
 
-
-// print the menu
-    Serial.println("1. DF1 display");
-    Serial.println("2. DF2 display");
-    Serial.println("3. 64 column display");
-    Serial.println("4. 64 column display with attributes");
-    Serial.println("5. 80 column text display with attributes");
-
-
-    while(1){
-        // if (millis() - last_print >= 1000) {
-        //     last_print = millis();
-        //     uint32_t worst = max_render_us;
-        //     max_render_us = 0; // Reset peak each second to see live changes when switching modes
-        //     Serial.printf("Mode %d UlaEna %d | Worst line: %lu us (Last: %lu us)\n", gVidMode, gUlaActive, worst, last_render_us);
-        // }
-
-        if (Serial.available() != 0){
-            serIn = Serial.read();
-
-            switch (serIn){
-            case '1':
-            do32Col(1);
-            break;
-            case '2':
-            do32Col(2);
-            break;
-            case '3':
-                doCol64();
-                break;
-            case '4':
-                doCol64A();
-                break;
-            case '5':
-                do80ColMode();
-                break;
-
-            case 't':
-            case 'T':
-                gUlaActive = true;
-                break;
-            case 'f':
-            case 'F':
-                gUlaActive = false;
-                break;
-            }
+    if (Serial.available() == 0) return;
+    char serIn = Serial.read();
+    switch (serIn){
+    case '1': do32Col(1); break;
+    case '2': do32Col(2); break;
+    case '3': doCol64(); break;
+    case '4': doCol64A(); break;
+    case '5': do80ColMode(); break;
+    case 'h': case 'H': do32Col(1); gVidMode = VID_HIRES; break;
+    case 't': case 'T': gUlaActive = true; break;
+    case 'f': case 'F': gUlaActive = false; break;
+    case 'a': case 'A': gAudioSource = (gAudioSource + 1) % 3; break;
+    case 'p': case 'P': gAudioPack = gAudioPack == 1 ? 4 : 1; break;
+    case 'b': case 'B': {
+        uint32_t n = gBusIoLogN, from = n > 32 ? n - 32 : 0;
+        Serial.printf("%lu I/O writes since start; last %lu (port = data):\n", n, n - from);
+        for (uint32_t i = from; i < n; i++) {
+            uint32_t e = gBusIoLog[i % 32];
+            Serial.printf("  OUT %04lX = %02lX\n", e >> 8, e & 0xff);
         }
+        break;
+    }
+    case 'g': case 'G': {
+        uint32_t lo = sio_hw->gpio_in, hi = sio_hw->gpio_hi_in;
+        Serial.printf("D %02lX  A0-3 %lX  A15..A4 raw %03lX | MREQ %lu IORQ %lu RD %lu WR %lu RESET %lu M1 %lu RFSH %lu CLK %lu\n",
+                      lo & 0xff, (lo >> 8) & 0xf, lo >> 20,
+                      (hi >> 1) & 1, (hi >> 2) & 1, (hi >> 3) & 1, (hi >> 4) & 1,
+                      (hi >> 5) & 1, (hi >> 6) & 1, (hi >> 7) & 1, (hi >> 8) & 1);
+        break;
+    }
     }
 }

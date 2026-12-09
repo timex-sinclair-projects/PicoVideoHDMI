@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // HDMI data island packets for HSTX raw words (lane 0 in bits 0-9, lane 1 in 10-19,
 // lane 2 in 20-29, each symbol sent LSB first). No hardware access in here, so
 // test/test_hdmi.c runs it on the host.
@@ -33,10 +33,18 @@ static const uint16_t __not_in_flash("hdmi") hdmi_ctrl[4] = {0x354, 0x0ab, 0x154
 
 enum { HDMI_ISLAND_WORDS = 36 }; // guard 2, packet 32, guard 2
 
-typedef struct {
+typedef struct __attribute__((aligned(4))) {
     uint8_t header[4];        // HB0..HB2 and the ECC
     uint8_t sub[4][8];        // four subpackets: 7 bytes and the ECC
 } hdmi_packet_t;
+
+// Clears a packet with nine stores. memset would be a call into flash, and a cache miss
+// there stalls the core for microseconds.
+static inline __attribute__((always_inline)) void hdmi_packet_clear(hdmi_packet_t *p)
+{
+    volatile uint32_t *w = (volatile uint32_t *)p;
+    w[0] = 0; w[1] = 0; w[2] = 0; w[3] = 0; w[4] = 0; w[5] = 0; w[6] = 0; w[7] = 0; w[8] = 0;
+}
 
 // BCH ECC over the header (24 bits) and each subpacket (56 bits): the generator is
 // x^8 + x^7 + x^6 + 1, taken LSB first, which is a reflected CRC-8 with polynomial
@@ -169,4 +177,94 @@ static inline __attribute__((always_inline)) void hdmi_island_encode(uint32_t *o
         }
         out[2 + k] = HDMI_WORD(hdmi_terc4[l0], hdmi_terc4[l1], hdmi_terc4[l2]);
     }
+}
+
+// ---------------------------------------------------------------- fast path
+// The functions above are the reference: written for clarity and checked on the host.
+// These do the same work with tables, for use every line. hdmi_fast_init() fills the
+// tables once; test/test_fast.c checks every fast function against its reference.
+
+typedef struct {
+    uint8_t  bch[256];      // ECC of one byte, as a CRC table: crc = bch[crc ^ byte]
+    uint32_t spread[256];   // a subpacket byte's 8 bits over 4 pixels: for pixel i, its
+                            // even bit at bit 8i and its odd bit at bit 8i + 4
+    uint32_t lanes12[256];  // TERC4 of lane 1 (low nibble) and lane 2 (high), placed
+} hdmi_fast_t;
+
+static hdmi_fast_t __not_in_flash("hdmi_fast") hdmi_fast;
+
+static inline void hdmi_fast_init(void)
+{
+    for (unsigned b = 0; b < 256; b++) {
+        uint8_t x = (uint8_t)b;
+        hdmi_fast.bch[b] = hdmi_bch(&x, 1);
+        uint32_t s = 0;
+        for (unsigned i = 0; i < 4; i++)
+            s |= (uint32_t)(b >> (2 * i) & 1) << (8 * i) |
+                 (uint32_t)(b >> (2 * i + 1) & 1) << (8 * i + 4);
+        hdmi_fast.spread[b] = s;
+        hdmi_fast.lanes12[b] = (uint32_t)hdmi_terc4[b & 15] << 10 |
+                               (uint32_t)hdmi_terc4[b >> 4] << 20;
+    }
+}
+
+static inline __attribute__((always_inline)) uint8_t hdmi_bch_fast(const uint8_t *p, unsigned n)
+{
+    uint8_t crc = 0;
+    for (unsigned i = 0; i < n; i++)
+        crc = hdmi_fast.bch[crc ^ p[i]];
+    return crc;
+}
+
+static inline __attribute__((always_inline)) void hdmi_packet_seal_fast(hdmi_packet_t *p)
+{
+    p->header[3] = hdmi_bch_fast(p->header, 3);
+    for (int s = 0; s < 4; s++)
+        p->sub[s][7] = hdmi_bch_fast(p->sub[s], 7);
+}
+
+// hdmi_island_encode, by table: about 8 operations a pixel instead of about 40.
+static inline __attribute__((always_inline)) void hdmi_island_encode_fast(uint32_t *out,
+                                                                          const hdmi_packet_t *p,
+                                                                          unsigned hv)
+{
+    out[0] = out[1] = out[34] = out[35] = HDMI_ISLAND_GUARD(hv);
+    uint32_t hdr = (uint32_t)p->header[0] | (uint32_t)p->header[1] << 8 |
+                   (uint32_t)p->header[2] << 16 | (uint32_t)p->header[3] << 24;
+    const uint32_t *sp = hdmi_fast.spread;
+    const uint32_t *l12 = hdmi_fast.lanes12;
+    uint32_t *o = out + 2;
+    for (unsigned j = 0; j < 8; j++) {         // subpacket byte j covers pixels 4j..4j+3
+        uint32_t acc = sp[p->sub[0][j]] | sp[p->sub[1][j]] << 1 |
+                       sp[p->sub[2][j]] << 2 | sp[p->sub[3][j]] << 3;
+        for (unsigned i = 0; i < 4; i++, acc >>= 8, hdr >>= 1) {
+            unsigned l0 = hv | (hdr & 1) << 2 | 8;
+            *o++ = hdmi_terc4[l0] | l12[acc & 0xff];
+        }
+    }
+    // Bit 3 of lane 0 is 0 on the island's first packet pixel.
+    out[2] = (out[2] & ~0x3ffu) | hdmi_terc4[hv | (p->header[0] & 1) << 2];
+}
+
+static inline __attribute__((always_inline)) void hdmi_packet_audio_fast(hdmi_packet_t *p,
+        const int16_t (*lr)[2], unsigned n, unsigned frame)
+{
+    hdmi_packet_clear(p);
+    p->header[0] = 0x02;
+    p->header[1] = (uint8_t)((1u << n) - 1);
+    for (unsigned i = 0; i < n; i++) {
+        unsigned f = frame + i;
+        if (f >= 192)
+            f -= 192;
+        if (f == 0)
+            p->header[2] |= (uint8_t)(0x10 << i);
+        unsigned c = hdmi_channel_status(f);
+        uint16_t l = (uint16_t)lr[i][0], r = (uint16_t)lr[i][1];
+        uint8_t *sb = p->sub[i];
+        sb[1] = (uint8_t)l; sb[2] = (uint8_t)(l >> 8);
+        sb[4] = (uint8_t)r; sb[5] = (uint8_t)(r >> 8);
+        unsigned pl = (unsigned)__builtin_parity(l) ^ c, pr = (unsigned)__builtin_parity(r) ^ c;
+        sb[6] = (uint8_t)(c << 2 | pl << 3 | c << 6 | pr << 7);
+    }
+    hdmi_packet_seal_fast(p);
 }

@@ -1,0 +1,132 @@
+// TS2068 bus snooping for the OpenSpand card. Runs on core 1 with interrupts off.
+//
+// The card only listens: every bus pin stays an input. It watches for the Z80's WR
+// strobe and, on each write, reads the address and data straight off the GPIOs (the card
+// has no buffers or GAL, unlike PicoVideo):
+//   - a memory write to 4000h-7FFFh goes into gDfRam (DF1 at 0, DF2 at 2000h), unless
+//     port F4 or a TS-2068 Megabank bank has that chunk paged away from the home bank;
+//   - an I/O write to FFh (video mode, 64-column colour), FEh (border), F4h (paging),
+//     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh updates the video state.
+// Port decoding follows PicoVideo 4.6's busMain.c.
+//
+// Pins (card rev 0.2, pins.h): D0-D7 GPIO0-7, A0-A3 GPIO8-11, A15..A4 GPIO20-31
+// (reversed: one RBIT recovers them), MREQ 33, IORQ 34, RD 35, WR 36, RESET 37, M1 38.
+// The bus is 5 V: GPIO0-39 are 5 V tolerant with the pad powered and no pull-up.
+
+#include <Arduino.h>
+#include "hardware/gpio.h"
+#include "hardware/structs/sio.h"
+#include "vidDefs.h"
+
+extern unsigned char gDfRam[16384];
+extern unsigned char gVidMode, gBorderColor, gTsCol64Ink;
+extern unsigned char gTsRegFE, gTsRegFF, gTsRegF4;
+extern unsigned char gUlaEna, gUlaVmode, gUlaAdrReg;
+extern bool gUlaActive;
+void writeUlaColor(uint16_t colorVal, uint8_t colorAdr);
+
+#define HI(gpio) (1u << ((gpio) - 32))
+#define MREQ_HI HI(33)
+#define IORQ_HI HI(34)
+#define RD_HI   HI(35)
+#define WR_HI   HI(36)
+#define RST_HI  HI(37)
+#define M1_HI   HI(38)
+
+// Counts and a log of I/O writes, for bring-up over USB. Written here, read by core 0.
+volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites;
+#define IO_LOG 32
+volatile uint32_t gBusIoLog[IO_LOG];   // port << 8 | data
+volatile uint32_t gBusIoLogN;
+
+static unsigned char mbReg, mbOwn2, mbOwn3;
+#define MB_OWNED(own) ((unsigned char)((own) - 1) < 253)
+
+void busPinsSetup(void) {
+    static const uint8_t pins[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+                                   20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+                                   32, 33, 34, 35, 36, 37, 38, 39};
+    for (unsigned i = 0; i < sizeof pins; i++) {
+        gpio_init(pins[i]);              // input, and clears the pad's isolation
+        gpio_disable_pulls(pins[i]);     // no pull-up into a 5 V bus
+    }
+}
+
+static inline __attribute__((always_inline)) uint32_t rbit(uint32_t x) {
+    uint32_t r;
+    __asm__("rbit %0, %1" : "=r"(r) : "r"(x));
+    return r;
+}
+
+static inline __attribute__((always_inline)) void updateMode(void) {
+    gBorderColor = (unsigned char)((gTsRegFE & 7) << 3);
+    gTsCol64Ink = (unsigned char)(((~gTsRegFF) & 0x38) | ((gTsRegFF >> 3) & 7));
+    gUlaActive = gUlaEna & 1;
+    gVidMode = (gUlaEna && gUlaVmode) ? (gUlaVmode & 0x0f) : (gTsRegFF & 7);
+}
+
+static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
+    gBusIoLog[gBusIoLogN % IO_LOG] = adr << 8 | data;
+    gBusIoLogN++;
+    if (adr == ULA_ADR_REG) {
+        gUlaAdrReg = data;
+        return;
+    }
+    if (adr == ULA_DAT_REG) {
+        if (gUlaAdrReg < 0x40) writeUlaColor(data, gUlaAdrReg);
+        else if (gUlaAdrReg == 0x40) gUlaEna = data;
+        else if (gUlaAdrReg == 0x41) gUlaVmode = data;
+        updateMode();
+        return;
+    }
+    switch (adr & 0xff) {
+    case 0xFF: gTsRegFF = data; break;
+    case 0xFE: gTsRegFE = data; break;
+    case 0xF4: gTsRegF4 = data; break;
+    case 0xFD: mbReg = data; break;
+    case 0xFC:
+        if (mbReg == 2) mbOwn2 = data;
+        if (mbReg == 3) mbOwn3 = data;
+        break;
+    default: return;
+    }
+    updateMode();
+}
+
+void __not_in_flash_func(busMain)(void) {
+    updateMode();
+    for (;;) {
+        // Wait for WR to go low, seen twice in a row so a glitch doesn't count.
+        uint32_t hi;
+        do {
+            while (sio_hw->gpio_hi_in & WR_HI)
+                ;
+        } while (sio_hw->gpio_hi_in & WR_HI);
+        // Let address and data settle about 100 ns, then read everything.
+        busy_wait_at_least_cycles(24);
+        uint32_t lo = sio_hw->gpio_in;
+        hi = sio_hw->gpio_hi_in;
+        uint8_t data = (uint8_t)lo;
+        uint32_t adr = (rbit(lo) & 0xfff) << 4 | ((lo >> 8) & 0xf);
+        gBusWrites++;
+
+        if (!(hi & MREQ_HI)) {
+            if ((adr & 0xc000) == 0x4000) {
+                bool chunk3 = adr & 0x2000;
+                bool home = chunk3 ? !(gTsRegF4 & 0x08) && !MB_OWNED(mbOwn3)
+                                   : !(gTsRegF4 & 0x04) && !MB_OWNED(mbOwn2);
+                if (home) {
+                    gDfRam[adr & 0x3fff] = data;
+                    gBusScreenWrites++;
+                }
+            }
+        } else if (!(hi & IORQ_HI) && (hi & M1_HI)) {
+            gBusIoWrites++;
+            ioWrite(adr, data);
+        }
+        __compiler_memory_barrier();
+        // Wait for WR to go high again.
+        while (!(sio_hw->gpio_hi_in & WR_HI))
+            ;
+    }
+}

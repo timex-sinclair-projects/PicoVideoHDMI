@@ -1,0 +1,176 @@
+# PicoVideo HDMI
+
+TS2068 video over HDMI, with HDMI sound, from an RP2350. It runs on the
+[OpenSpand card](https://github.com/timex-sinclair-projects/openspand-smd) plugged into
+the TS2068's rear expansion bus. The card watches the Z80 bus, keeps its own copy of the
+screen, and sends 640 × 480 at 60 Hz over HDMI.
+
+It starts from Jeff's HDMI sketch for the same card. His version, as received, is the
+first commit. That version ran out of time per line once HDMI sound was added; this one
+draws every TS2068 mode with sound, using about a quarter of one core.
+
+> **Early work.** It has been tested on one card and one TS2068 (below). The sound is a
+> test tone for now: the 2068's own beeper and AY sound aren't sent yet.
+
+## What was tested
+
+On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
+
+**On a TS2068:**
+- the copyright screen at power-on
+- `BORDER`, `PAPER`, `INK`, `FLASH`, `BRIGHT`, `PLOT` and `DRAW`
+- 64-column mode (`OUT 255,6`) and back to mode 0
+- a fast `BORDER` loop, with no writes missed
+- ULAplus: 16 palette entries set from BASIC, including the border
+
+**On USB alone, with the sketch's test screens:**
+- every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
+- ULAplus colours
+- the 1 kHz tone, with 1 and with 4 samples per packet
+
+Not tested yet:
+- DF2, hi-colour and 64 columns with attributes, driven by the 2068 (BASIC lives in
+  DF2's memory, so these need machine code or software that uses them)
+- the Megabank and port F4 paging logic
+- other cards, other 2068s, other displays
+
+## Connecting it to a TS2068
+
+The card's ZX81 edge fits positions 4–26 of the 2068's rear connector, which are the
+ZX81/TS1000-compatible pins (TIMEX Technical Memo #6). ZX81 position *n* is 2068
+position *n* + 3, and the key slots line up at 2068 position 6.
+
+- **Power the 2068 off** before plugging the card in or out.
+- **Two fingers carry 5 V:** the card ties the ZX81's ~RAMCS and ~ROMCS positions to
+  5 V. On the 2068 these land on DZIN (5A) and DZOUT (26B), which the 2068 leaves
+  unconnected. Don't use the card alongside another peripheral that chains through
+  DZIN and DZOUT.
+- **USB can stay connected:** bus power and USB power are joined through diodes.
+- **The card only listens:** it never drives a bus pin.
+
+## How it works
+
+| Core | Job |
+| --- | --- |
+| Core 1 | The bus, in `busSnoop.c`, with interrupts off so nothing can make it miss a write. It waits for each Z80 write and reads address and data straight off the GPIOs. |
+| Core 0 | Video, run from the per-line DMA interrupt at top priority, plus USB. Video takes about 25% of the core. |
+
+**What core 1 acts on:**
+- memory writes to 4000h–7FFFh, which go into the screen copy unless port F4 or a
+  TS-2068 Megabank bank has paged that chunk away
+- port FFh (video mode, 64-column colour)
+- port FEh (border)
+- port F4h (paging)
+- ports FDh and FCh (Megabank)
+- the ULAplus ports BF3Bh and FF3Bh
+
+Port handling follows PicoVideo 4.6.
+
+**What the video interrupt keeps ahead of DMA:**
+- each line's blanking and data island (the HDMI packet), 8 lines ahead
+- the 240 picture lines, 24 lines ahead, each sent twice
+
+Pixels are RGB332, one byte each. Packets that never change are encoded once, and audio
+packets are encoded with lookup tables.
+
+## Results
+
+Measured at 252 MHz. Each rendered line has 63.5 µs, because it goes out twice.
+
+| Mode | Jeff's version: render a line, no sound | This version: with sound |
+| --- | --- | --- |
+| 32 columns | 17 µs | 5.0 µs |
+| 64 columns | 26 µs | 5.0 µs |
+| 64 columns, attributes | 27 µs | 5.7 µs |
+| 80 columns | 31 µs | 7.8 µs |
+| 80 columns, ULAplus | 37 µs | 7.8 µs |
+
+The HDMI work for each output line averages about 3.5 µs. Its worst case is 7 µs, and it
+is due 254 µs later. No line or packet went out late in any test. Optimizing at -Os (the
+Arduino default) or at -O2 gives the same numbers.
+
+## What changed from Jeff's version
+
+1. **RGB332 pixels, one byte each, instead of RGB888 at four bytes.** A line is 640 bytes,
+   not 2,560. ULAplus colours are 8-bit GGGRRRBB, so they map exactly. Jeff's 9-bit blue
+   extension is kept in `ulaColors` but drops its lowest bit on output.
+2. **Colours are worked out once per attribute, not once per cell.** Two 256-entry tables
+   hold, for each attribute byte:
+   - the paper colour in all four bytes of a word, one table per flash phase
+   - ink XOR paper
+
+   Four pixels are `paper ^ (diff & mask[nibble])`. The tables are rebuilt only when the
+   palette changes, which takes about 46 µs, once.
+3. **Cheap data islands:**
+   - packets that never change are encoded once at start-up
+   - audio packets are encoded with lookup tables (the `_fast` functions in
+     `hdmi_packet.h`), which `test/test_fast.c` checks against the reference encoder
+   - nothing on the per-line path calls into flash
+4. **Bus snooping:** the TS2068 bus is watched on core 1, with video on core 0.
+
+**Behaviour fixed along the way:**
+- **ULAplus paper colours** now use the attribute's CLUT (bits 6–7). They always came
+  from CLUT 0.
+- **The line ring** is 40 lines, so 240 divides it. With 32, the bottom 16 lines shared
+  buffers with the top 16. Both are border, so it didn't show.
+- **Mode 2 (`VID_HIRES`)** is TS hi-colour: the DF1 bitmap, with an attribute for each
+  bitmap byte at the same place in DF2.
+
+## Sound
+
+`gAudioSource` selects the sound. Key `a` steps through the three sources:
+
+| Value | Source |
+| --- | --- |
+| 0 | silence |
+| 1 | 1 kHz test tone (the default) |
+| 2 | samples pushed with `hdmiAudioPush(left, right)` |
+
+Source 2 reads a 1,024-sample ring that is filled at 48 kHz. It plays silence and counts
+underruns when the ring runs dry.
+
+The bus snooper already sees the 2068's beeper: bit 4 of port FEh flips on every key
+click. It also sees AY writes, on ports F5h and F6h. Turning those into samples is the
+next step.
+
+## Build and flash
+
+Board: Generic RP2350, chip variant RP2350B, 16 MB flash, with the
+[arduino-pico](https://github.com/earlephilhower/arduino-pico) core.
+
+```bash
+arduino-cli compile -b "rp2040:rp2040:generic_rp2350:variantchip=RP2350B,flash=16777216_0" tsVidHdmiAudio
+```
+
+The card doesn't need its BOOTSEL or RUN buttons to be reflashed. Opening its USB serial
+port at 1200 baud drops it into BOOTSEL, and then `picotool load -x` (or the Arduino
+upload) writes the new firmware.
+
+**Status line:** USB serial at 115200 prints, once a second:
+- the mode, ULAplus state and border colour
+- bus writes per second: all, screen, I/O
+- the worst line render and slot fill
+- video load on core 0
+- frames per second, and late counts
+
+**Keys:**
+
+| Key | Does |
+| --- | --- |
+| 1–5 | Jeff's test screens, drawn over whatever the 2068 shows |
+| h | hi-colour test screen |
+| t / f | ULAplus on / off |
+| a | next audio source |
+| p | audio packing: 1 or 4 samples a packet at least |
+| b | the last 32 I/O writes from the 2068 |
+| g | the bus pins' current levels |
+
+The host test for the packet code:
+
+```bash
+cc -std=c11 -O2 -Wall -o /tmp/test_fast test/test_fast.c && /tmp/test_fast
+```
+
+## License
+
+MIT, like PicoVideo.

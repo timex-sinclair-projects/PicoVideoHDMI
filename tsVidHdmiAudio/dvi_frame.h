@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // 640x480p60 for HSTX as a DMA control-block list. No hardware access in here,
 // so test/test_dvi.c runs it on the host.
 #pragma once
@@ -176,5 +176,42 @@ static inline unsigned hdmi_build(dma_block_t *out, const dvi_addrs_t *a, uint32
                                      row_addr(line - (V_TOTAL - V_ACTIVE))};
     }
     out[n++] = (dma_block_t){a->restart_ctrl, a->restart_reg, 1, a->list_ptr};
+    return n;
+}
+
+// hdmi_line_build with the island already encoded (36 words, for this line's sync
+// levels): the per-line work is a copy, not an encode.
+static inline __attribute__((always_inline)) unsigned hdmi_line_build_island(uint32_t *slot,
+        unsigned line, const uint32_t *island)
+{
+    uint32_t *out = slot;
+    bool active = line >= V_TOTAL - V_ACTIVE;
+    bool vsync = line >= V_FRONT && line < V_FRONT + V_SYNC;
+    unsigned idle = vsync ? 1u : 3u;
+    unsigned sync = idle & ~1u;
+    unsigned n = 0;
+    out[n++] = CMD_RAW_REPEAT | H_FRONT;
+    out[n++] = SYNC_WORD(hdmi_ctrl[idle]);
+    out[n++] = CMD_RAW_REPEAT | 8;
+    out[n++] = HDMI_ISLAND_PREAMBLE(sync);
+    out[n++] = CMD_RAW | HDMI_ISLAND_WORDS;
+    for (unsigned i = 0; i < HDMI_ISLAND_WORDS; i++)
+        out[n + i] = island[i];
+    n += HDMI_ISLAND_WORDS;
+    out[n++] = CMD_RAW_REPEAT | (H_SYNC - 8 - HDMI_ISLAND_WORDS);
+    out[n++] = SYNC_WORD(hdmi_ctrl[sync]);
+    if (active) {
+        out[n++] = CMD_RAW_REPEAT | (H_BACK - 10);
+        out[n++] = SYNC_WORD(hdmi_ctrl[idle]);
+        out[n++] = CMD_RAW_REPEAT | 8;
+        out[n++] = HDMI_VIDEO_PREAMBLE(idle);
+        out[n++] = CMD_RAW | 2;
+        out[n++] = HDMI_VIDEO_GUARD;
+        out[n++] = HDMI_VIDEO_GUARD;
+        out[n++] = CMD_TMDS | H_ACTIVE;
+    } else {
+        out[n++] = CMD_RAW_REPEAT | (H_BACK + H_ACTIVE);
+        out[n++] = SYNC_WORD(hdmi_ctrl[idle]);
+    }
     return n;
 }
