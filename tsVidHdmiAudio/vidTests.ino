@@ -155,7 +155,8 @@ void testPoll(void){
 static uint32_t last_print = 0;
 static bool menuShown = false;
 static uint32_t lastWrites = 0, lastScreen = 0, lastIo = 0;
-extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[32], gBusIoLogN;
+extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[32], gBusIoLogN, gBeepEvents;
+static uint32_t lastBeep = 0;
 
     if (!Serial) {
         menuShown = false;
@@ -165,7 +166,7 @@ extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[3
         menuShown = true;
         Serial.println("1-5. Jeff's test screens: DF1, DF2, 64 col, 64 col + attrs, 80 col text");
         Serial.println("h. hi-colour test   t/f. ULAplus on/off");
-        Serial.println("a. audio: silence, 1 kHz tone, push ring   p. 1 or 4 samples a packet");
+        Serial.println("a. audio: silence, 1 kHz tone, push ring, 2068 beeper   p. 1 or 4 samples a packet");
         Serial.println("b. last 32 I/O writes from the 2068   g. bus pin levels");
     }
 
@@ -177,6 +178,9 @@ extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[3
         uint32_t frames = gStatFrames; gStatFrames = 0;
         uint32_t total = gStatTotal ? gStatTotal : 1;
         uint32_t w = gBusWrites, sw = gBusScreenWrites, io = gBusIoWrites;
+        uint32_t be = gBeepEvents;
+        Serial.printf("audio %d, beeper changes/s %lu | ", gAudioSource, be - lastBeep);
+        lastBeep = be;
         Serial.printf("mode %d ula %d border %d | bus writes/s %lu, screen %lu, io %lu | render worst %.2f us,"
                       " slot worst %.2f us, video %.1f%% of core 0 | %lu frames/s, late %lu/%lu\n",
                       gVidMode, gUlaActive, gBorderColor >> 3, w - lastWrites, sw - lastScreen, io - lastIo,
@@ -195,7 +199,7 @@ extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[3
     case 'h': case 'H': do32Col(1); gVidMode = VID_HIRES; break;
     case 't': case 'T': gUlaActive = true; break;
     case 'f': case 'F': gUlaActive = false; break;
-    case 'a': case 'A': gAudioSource = (gAudioSource + 1) % 3; break;
+    case 'a': case 'A': gAudioSource = (gAudioSource + 1) % 4; break;
     case 'p': case 'P': gAudioPack = gAudioPack == 1 ? 4 : 1; break;
     case 'b': case 'B': {
         uint32_t n = gBusIoLogN, from = n > 32 ? n - 32 : 0;

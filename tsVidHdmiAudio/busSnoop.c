@@ -5,7 +5,7 @@
 // has no buffers or GAL, unlike PicoVideo):
 //   - a memory write to 4000h-7FFFh goes into gDfRam (DF1 at 0, DF2 at 2000h), unless
 //     port F4 or a TS-2068 Megabank bank has that chunk paged away from the home bank;
-//   - an I/O write to FFh (video mode, 64-column colour), FEh (border), F4h (paging),
+//   - an I/O write to FFh (video mode, 64-column colour), FEh (border and beeper), F4h (paging),
 //     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh updates the video state.
 // Port decoding follows PicoVideo 4.6's busMain.c.
 //
@@ -16,6 +16,8 @@
 #include <Arduino.h>
 #include "hardware/gpio.h"
 #include "hardware/structs/sio.h"
+#include "hardware/structs/timer.h"
+#include "hardware/sync.h"
 #include "vidDefs.h"
 
 extern unsigned char gDfRam[16384];
@@ -38,6 +40,25 @@ volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites;
 #define IO_LOG 32
 volatile uint32_t gBusIoLog[IO_LOG];   // port << 8 | data
 volatile uint32_t gBusIoLogN;
+
+// Beeper: each change of port FE's speaker (bit 4) or MIC (bit 3) bit, stamped with
+// the microsecond timer, for the audio code on core 0 to turn into samples. Single
+// producer (here), single consumer; when it's full, changes are dropped.
+#define BEEP_RING 1024
+volatile uint32_t gBeepTime[BEEP_RING];
+volatile uint8_t gBeepBits[BEEP_RING];
+volatile uint32_t gBeepWr, gBeepRd, gBeepEvents;
+
+static inline __attribute__((always_inline)) void beepChange(uint8_t bits) {
+    uint32_t w = gBeepWr;
+    gBeepEvents++;
+    if (w - gBeepRd >= BEEP_RING)
+        return;
+    gBeepTime[w % BEEP_RING] = timer0_hw->timerawl;
+    gBeepBits[w % BEEP_RING] = bits;
+    __dmb();
+    gBeepWr = w + 1;
+}
 
 static unsigned char mbReg, mbOwn2, mbOwn3;
 #define MB_OWNED(own) ((unsigned char)((own) - 1) < 253)
@@ -81,7 +102,11 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
     }
     switch (adr & 0xff) {
     case 0xFF: gTsRegFF = data; break;
-    case 0xFE: gTsRegFE = data; break;
+    case 0xFE:
+        if ((data ^ gTsRegFE) & 0x18)
+            beepChange(data & 0x18);
+        gTsRegFE = data;
+        break;
     case 0xF4: gTsRegF4 = data; break;
     case 0xFD: mbReg = data; break;
     case 0xFC:

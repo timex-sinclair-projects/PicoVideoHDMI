@@ -7,6 +7,7 @@
 #include "hardware/structs/hstx_ctrl.h"
 #include "hardware/structs/hstx_fifo.h"
 #include "hardware/structs/m33.h"
+#include "hardware/structs/timer.h"
 #include "dvi_frame.h"
 #include "hdmi_packet.h"
 #include <stdint.h>
@@ -61,7 +62,8 @@ static uint32_t isl_audio[HDMI_ISLAND_WORDS];
 // frame. gAudioPack is the fewest samples worth a packet: 1 sends a packet on almost every
 // line (1 or 2 samples, as the bring-up demo), 4 packs four samples and sends a packet on
 // about one line in three.
-volatile uint8_t gAudioSource = 1;   // 0 silence, 1 1 kHz test tone, 2 hdmiAudioPush() ring
+volatile uint8_t gAudioSource = 3;   // 0 silence, 1 1 kHz test tone, 2 hdmiAudioPush() ring,
+                                     // 3 the 2068's beeper
 volatile uint8_t gAudioPack = 1;
 static unsigned audio_credit, iec_frame, tone_phase;
 static int16_t tone_wave[48];
@@ -84,8 +86,68 @@ bool hdmiAudioPush(int16_t l, int16_t r) {
     return true;
 }
 
+// ---- the 2068's beeper
+// busSnoop.c (core 1) queues each change of port FE's speaker and MIC bits with the
+// microsecond timer. Each 48 kHz sample is the average level over its 20.83 us window
+// (125 units of 1/6 us), taken BEEP_DELAY_US behind real time so every change in the
+// window has arrived. Timer and audio clock run from the same crystal, so the delay
+// stays fixed. A high-pass at about 30 Hz takes the DC out, as the 2068's output
+// capacitor does. Speaker counts 4, MIC 1, as their resistors weight them.
+#define BEEP_RING 1024
+#define BEEP_DELAY_US 3000
+#define BEEP_AMPLITUDE 7000.0f
+extern "C" volatile uint32_t gBeepTime[BEEP_RING], gBeepWr, gBeepRd;
+extern "C" volatile uint8_t gBeepBits[BEEP_RING];
+static uint32_t beep_t6;          // window start, in 1/6 us (wraps; compared by difference)
+static unsigned beep_level;       // 0..5
+static float beep_x1, beep_y1;    // high-pass state
+static bool beep_running;
+
+static inline unsigned beep_weight(uint8_t bits) {
+    return (bits & 0x10 ? 4 : 0) + (bits & 0x08 ? 1 : 0);
+}
+
+static int16_t __not_in_flash_func(beep_sample)(void) {
+    if (!beep_running) {
+        // Start BEEP_DELAY_US back, dropping changes queued before now.
+        beep_running = true;
+        gBeepRd = gBeepWr;
+        beep_t6 = (timer0_hw->timerawl - BEEP_DELAY_US) * 6u;
+        beep_x1 = beep_y1 = 0;
+    }
+    uint32_t end = beep_t6 + 125, t = beep_t6, acc = 0;
+    uint32_t r = gBeepRd;
+    while (r != gBeepWr) {
+        uint32_t et = gBeepTime[r % BEEP_RING] * 6u;
+        if ((int32_t)(et - end) >= 0)
+            break;
+        if ((int32_t)(et - t) > 0) {
+            acc += beep_level * (et - t);
+            t = et;
+        }
+        beep_level = beep_weight(gBeepBits[r % BEEP_RING]);
+        r++;
+    }
+    __dmb();
+    gBeepRd = r;
+    acc += beep_level * (end - t);
+    beep_t6 = end;
+    float x = acc * (2.0f * BEEP_AMPLITUDE / (125.0f * 5.0f));
+    float y = x - beep_x1 + 0.996f * beep_y1;
+    beep_x1 = x;
+    beep_y1 = y;
+    if (y > 32767.0f) y = 32767.0f;
+    if (y < -32768.0f) y = -32768.0f;
+    return (int16_t)y;
+}
+
 static inline void __not_in_flash_func(next_sample)(int16_t *lr) {
+    if (gAudioSource != 3)
+        beep_running = false;
     switch (gAudioSource) {
+    case 3:
+        lr[0] = lr[1] = beep_sample();
+        return;
     case 1:
         lr[0] = lr[1] = tone_wave[tone_phase];
         if (++tone_phase == 48) tone_phase = 0;

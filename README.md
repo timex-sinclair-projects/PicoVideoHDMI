@@ -9,8 +9,8 @@ It starts from Jeff's HDMI sketch for the same card. His version, as received, i
 first commit. That version ran out of time per line once HDMI sound was added; this one
 draws every TS2068 mode with sound, using about a quarter of one core.
 
-> **Early work.** It has been tested on one card and one TS2068 (below). The sound is a
-> test tone for now: the 2068's own beeper and AY sound aren't sent yet.
+> **Early work.** It has been tested on one card and one TS2068 (below). The 2068's
+> beeper plays over HDMI; its AY sound chip doesn't yet.
 
 ## What was tested
 
@@ -22,6 +22,7 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
 - 64-column mode (`OUT 255,6`) and back to mode 0
 - a fast `BORDER` loop, with no writes missed
 - ULAplus: 16 palette entries set from BASIC, including the border
+- beeper sound over HDMI: key clicks, `BEEP`, and a scale of `BEEP`s
 
 **On USB alone, with the sketch's test screens:**
 - every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
@@ -53,13 +54,13 @@ position *n* + 3, and the key slots line up at 2068 position 6.
 | Core | Job |
 | --- | --- |
 | Core 1 | The bus, in `busSnoop.c`, with interrupts off so nothing can make it miss a write. It waits for each Z80 write and reads address and data straight off the GPIOs. |
-| Core 0 | Video, run from the per-line DMA interrupt at top priority, plus USB. Video takes about 25% of the core. |
+| Core 0 | Video and sound, run from the per-line DMA interrupt at top priority, plus USB. They take about 28% of the core with the beeper on. |
 
 **What core 1 acts on:**
 - memory writes to 4000h–7FFFh, which go into the screen copy unless port F4 or a
   TS-2068 Megabank bank has paged that chunk away
 - port FFh (video mode, 64-column colour)
-- port FEh (border)
+- port FEh (border, and the beeper and MIC bits)
 - port F4h (paging)
 - ports FDh and FCh (Megabank)
 - the ULAplus ports BF3Bh and FF3Bh
@@ -118,20 +119,31 @@ Arduino default) or at -O2 gives the same numbers.
 
 ## Sound
 
-`gAudioSource` selects the sound. Key `a` steps through the three sources:
+`gAudioSource` selects the sound. Key `a` steps through the four sources:
 
 | Value | Source |
 | --- | --- |
 | 0 | silence |
-| 1 | 1 kHz test tone (the default) |
+| 1 | 1 kHz test tone |
 | 2 | samples pushed with `hdmiAudioPush(left, right)` |
+| 3 | the 2068's beeper (the default) |
 
-Source 2 reads a 1,024-sample ring that is filled at 48 kHz. It plays silence and counts
-underruns when the ring runs dry.
+**The beeper:**
+- Core 1 stamps each change of port FEh's speaker bit (bit 4) and MIC bit (bit 3) with
+  the microsecond timer, and queues it.
+- Each 48 kHz sample is the average level over its 20.8 µs window, taken 3 ms behind
+  real time so every change in the window has arrived. The speaker bit counts four
+  times as much as the MIC bit.
+- A high-pass filter at about 30 Hz takes out the DC level, as the 2068's output
+  capacitor does.
+- The timer and the HDMI audio clock both run from the card's crystal, so the 3 ms
+  delay doesn't drift.
 
-The bus snooper already sees the 2068's beeper: bit 4 of port FEh flips on every key
-click. It also sees AY writes, on ports F5h and F6h. Turning those into samples is the
-next step.
+**Source 2** reads a 1,024-sample ring that is filled at 48 kHz. It plays silence and
+counts underruns when the ring runs dry.
+
+**The AY sound chip** is next. The bus snooper already sees its register writes on ports
+F5h and F6h, but turning them into sound needs an AY emulation.
 
 ## Build and flash
 
@@ -148,6 +160,7 @@ upload) writes the new firmware.
 
 **Status line:** USB serial at 115200 prints, once a second:
 - the mode, ULAplus state and border colour
+- the audio source and beeper changes per second
 - bus writes per second: all, screen, I/O
 - the worst line render and slot fill
 - video load on core 0
