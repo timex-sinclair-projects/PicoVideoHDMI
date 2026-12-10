@@ -1,8 +1,5 @@
 # To do
 
-## Next on the card
-- Run `test/2068/df2hicol` over HDMI.
-
 ## Compatibility with PicoVideo
 Checked against PicoVideo 4.6 on 10 December 2026: see "Compatibility with PicoVideo"
 in the README. To close the gaps:

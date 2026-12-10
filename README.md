@@ -26,6 +26,8 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
 - AY sound over HDMI, from BASIC's `SOUND`: tones, noise and envelopes
 - HDMI following the 2068's power (10 December): no signal while the 2068 is off, the
   picture back when it's switched on, and reflashing over USB with the 2068 on and off
+- DF2 and hi-colour, driven by the 2068 (10 December), with `test/2068/df2hicol`: the
+  same three screens over HDMI as on the 2068's own display
 
 **On USB alone, with the sketch's test screens:**
 - every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
@@ -33,8 +35,7 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
 - the 1 kHz tone, with 1 and with 4 samples per packet
 
 Not tested yet:
-- DF2, hi-colour and 64 columns with attributes, driven by the 2068 (BASIC lives in
-  DF2's memory, so these need machine code or software that uses them)
+- 64 columns with attributes, driven by the 2068
 - the Megabank and port F4 paging logic
 - other cards, other 2068s, other displays
 
