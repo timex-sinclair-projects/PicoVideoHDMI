@@ -1,8 +1,8 @@
 // TS2068 bus snooping for the OpenSpand card. Runs on core 1 with interrupts off.
 //
-// The card only listens: every bus pin stays an input. It watches for the Z80's WR
-// strobe and, on each write, reads the address and data straight off the GPIOs (the card
-// has no buffers or GAL, unlike PicoVideo):
+// The card mostly listens. It watches for the Z80's WR strobe and, on each write, reads
+// the address and data straight off the GPIOs (the card has no buffers or GAL, unlike
+// PicoVideo):
 //   - a memory write to 4000h-7FFFh goes into gDfRam (DF1 at 0, DF2 at 2000h), unless
 //     port F4 or a TS-2068 Megabank bank has that chunk paged away from the home bank;
 //   - an I/O write to FFh (video mode, 64-column colour), FEh (border and beeper), F4h (paging),
@@ -10,6 +10,12 @@
 //     42h-47h) updates the video state;
 //   - an I/O write to F5h/F6h (the AY's register select and data) is queued for the
 //     AY emulator.
+// It drives the bus only to answer an IN from PicoVideo's ports, as PicoVideo does:
+//   - BF3Bh: the ULAplus register number; FF3Bh: that register's value (see datRead());
+//   - 20h: VSync in bit 7 and HSync in bit 6 (both active low), and bit 0 set once
+//     anything has been written to port 20h;
+//   - 21h: the last byte written to it.
+// D0-D7 then drive until RD goes high, and go back to inputs.
 // Port decoding follows PicoVideo 4.6's busMain.c.
 //
 // Pins (card rev 0.2, pins.h): D0-D7 GPIO0-7, A0-A3 GPIO8-11, A15..A4 GPIO20-31
@@ -32,6 +38,8 @@ extern unsigned char speccyBlack, biColor[4], vgaFont[2048];
 extern unsigned int gfontIndex;
 extern volatile bool gPaletteDirty;
 void writeUlaColor(uint16_t colorVal, uint8_t colorAdr);
+uint16_t readUlaColor(uint8_t colorAdr);
+extern volatile uint32_t gFrameEpochUs, gFrameEpochLine;
 
 #define HI(gpio) (1u << ((gpio) - 32))
 #define MREQ_HI HI(33)
@@ -42,7 +50,7 @@ void writeUlaColor(uint16_t colorVal, uint8_t colorAdr);
 #define M1_HI   HI(38)
 
 // Counts and a log of I/O writes, for bring-up over USB. Written here, read by core 0.
-volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites;
+volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoReads;
 #define IO_LOG 32
 volatile uint32_t gBusIoLog[IO_LOG];   // port << 8 | data
 volatile uint32_t gBusIoLogN;
@@ -92,6 +100,10 @@ static unsigned char mbReg, mbOwn2, mbOwn3;
 // DF2 in the screen copy instead, so a program can fill 64 columns' second half
 // without moving BASIC out of DF2's memory. The 2068's own RAM still gets them at DF1.
 static unsigned char memMirror;
+
+// Ports 20h and 21h: PicoVideo's text port status (set by any write to 20h; nothing
+// else uses it) and a test latch.
+static unsigned char textStat, testPort;
 #define MB_OWNED(own) ((unsigned char)((own) - 1) < 253)
 
 void busPinsSetup(void) {
@@ -115,6 +127,7 @@ void busReset(void) {
     ayReg = 0;
     memMirror = 0;
     gfontIndex = 0;
+    textStat = testPort = 0;
 }
 
 static inline __attribute__((always_inline)) uint32_t rbit(uint32_t x) {
@@ -174,6 +187,8 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
     case 0xF4: gTsRegF4 = data; break;
     case 0xF5: ayReg = data; return;
     case 0xF6: ayWrite(data); return;
+    case 0x20: textStat = 1; return;
+    case 0x21: testPort = data; return;
     case 0xFD: mbReg = data; break;
     case 0xFC:
         if (mbReg == 2) mbOwn2 = data;
@@ -184,15 +199,91 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
     updateMode();
 }
 
+// An IN from FF3Bh: the selected register's value, as PicoVideo returns it. Reading the
+// font (46h), the quad colours (47h) or the screen copy (48h) moves the index on.
+static inline __attribute__((always_inline)) unsigned datRead(void) {
+    unsigned reg = gUlaAdrReg, v;
+    if (reg < 0x40)
+        return readUlaColor(reg) & 0xff;
+    switch (reg) {
+    case 0x40: return gUlaEna;
+    case 0x41: return gUlaVmode;
+    case 0x43: return memMirror;
+    case 0x46:
+        v = vgaFont[gfontIndex & 2047];
+        gfontIndex = ((gfontIndex & 2047) + 1) & 2047;
+        return v;
+    case 0x47:
+        v = biColor[gfontIndex & 3];
+        gfontIndex = ((gfontIndex & 3) + 1) & 3;
+        return v;
+    case 0x48:
+        if (gfontIndex >= sizeof gDfRam) gfontIndex = 0;
+        v = gDfRam[gfontIndex];
+        if (++gfontIndex >= sizeof gDfRam) gfontIndex = 0;
+        return v;
+    case 0x7F: return SOFTWARE_VER;
+    }
+    return 0xFF;
+}
+
+// Port 20h's sync bits. PicoVideo reads its own VGA sync pins; here they're worked out
+// from the HDMI timing (the same 640 x 480 at 60 Hz, both syncs active low), counting
+// from the start of the frame the line DMA last reported. Good to about a microsecond.
+static inline __attribute__((always_inline)) unsigned syncBits(void) {
+    const uint32_t line_ns = 31746;            // 800 pixels at 25.2 MHz
+    uint32_t ns = (timer0_hw->timerawl - gFrameEpochUs) * 1000u;
+    uint32_t line = (gFrameEpochLine + ns / line_ns) % 525;
+    uint32_t px = (ns % line_ns) * 252u / 10000u;   // pixel within the line
+    unsigned v = 0xC0;
+    if (line == 10 || line == 11)              // V_FRONT, V_SYNC
+        v &= ~0x80u;
+    if (px >= 16 && px < 16 + 96)              // H_FRONT, H_SYNC
+        v &= ~0x40u;
+    return v;
+}
+
+// An IN cycle (IORQ and RD low, M1 high): answer it if it's one of PicoVideo's ports.
+static void __not_in_flash_func(ioRead)(void) {
+    uint32_t lo = sio_hw->gpio_in;
+    uint32_t adr = (rbit(lo) & 0xfff) << 4 | ((lo >> 8) & 0xf);
+    int v = -1;
+    if (adr == ULA_ADR_REG) v = gUlaAdrReg;
+    else if (adr == ULA_DAT_REG) v = (int)datRead();
+    else if ((adr & 0xff) == 0x20) v = (int)(syncBits() | textStat);
+    else if ((adr & 0xff) == 0x21) v = testPort;
+    if (v >= 0) {
+        sio_hw->gpio_clr = 0xff;
+        sio_hw->gpio_set = (uint32_t)v;
+        sio_hw->gpio_oe_set = 0xff;
+        // Drive until RD goes high: under a microsecond. The limit (about 4 us) is
+        // only so a 2068 switched off in mid-cycle can't leave the bus driven.
+        for (unsigned n = 0; n < 1000 && !(sio_hw->gpio_hi_in & RD_HI); n++)
+            ;
+        sio_hw->gpio_oe_clr = 0xff;
+        gBusIoReads++;
+    }
+    // Wait for the end of the cycle, so it isn't seen twice.
+    for (unsigned n = 0; n < 1000 && !(sio_hw->gpio_hi_in & IORQ_HI); n++)
+        ;
+}
+
 void __not_in_flash_func(busMain)(void) {
     updateMode();
     for (;;) {
-        // Wait for WR to go low, seen twice in a row so a glitch doesn't count.
+        // Wait for WR to go low, seen twice in a row so a glitch doesn't count, and
+        // answer any IN to our ports on the way.
         uint32_t hi;
-        do {
-            while (sio_hw->gpio_hi_in & WR_HI)
-                ;
-        } while (sio_hw->gpio_hi_in & WR_HI);
+        for (;;) {
+            hi = sio_hw->gpio_hi_in;
+            if (!(hi & WR_HI)) {
+                if (!(sio_hw->gpio_hi_in & WR_HI))
+                    break;
+            } else if ((hi & (IORQ_HI | RD_HI | M1_HI)) == M1_HI &&
+                       (sio_hw->gpio_hi_in & (IORQ_HI | RD_HI | M1_HI)) == M1_HI) {
+                ioRead();
+            }
+        }
         // Let address and data settle about 100 ns, then read everything.
         busy_wait_at_least_cycles(24);
         uint32_t lo = sio_hw->gpio_in;

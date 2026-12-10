@@ -154,8 +154,8 @@ void doCol64A(void){
 void testPoll(void){
 static uint32_t last_print = 0;
 static bool menuShown = false;
-static uint32_t lastWrites = 0, lastScreen = 0, lastIo = 0;
-extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoLog[32], gBusIoLogN, gBeepEvents, gAyWrites;
+static uint32_t lastWrites = 0, lastScreen = 0, lastIo = 0, lastReads = 0;
+extern volatile uint32_t gBusWrites, gBusScreenWrites, gBusIoWrites, gBusIoReads, gBusIoLog[32], gBusIoLogN, gBeepEvents, gAyWrites;
 static uint32_t lastBeep = 0, lastAy = 0;
 
     if (!Serial) {
@@ -178,7 +178,7 @@ static uint32_t lastBeep = 0, lastAy = 0;
         gStatRenderMax = 0; gStatFillMax = 0;
         uint32_t frames = gStatFrames; gStatFrames = 0;
         uint32_t total = gStatTotal ? gStatTotal : 1;
-        uint32_t w = gBusWrites, sw = gBusScreenWrites, io = gBusIoWrites;
+        uint32_t w = gBusWrites, sw = gBusScreenWrites, io = gBusIoWrites, rd = gBusIoReads;
         uint32_t be = gBeepEvents;
         uint32_t aw = gAyWrites;
         Serial.printf("2068 %s, HDMI %s | ", gHostOn ? "on" : "off",
@@ -186,11 +186,11 @@ static uint32_t lastBeep = 0, lastAy = 0;
         Serial.printf("audio %d, beeper changes/s %lu, AY writes/s %lu | ", gAudioSource, be - lastBeep, aw - lastAy);
         lastBeep = be;
         lastAy = aw;
-        Serial.printf("mode %d ula %d border %d | bus writes/s %lu, screen %lu, io %lu | render worst %.2f us,"
+        Serial.printf("mode %d ula %d border %d | bus writes/s %lu, screen %lu, io %lu, INs answered %lu | render worst %.2f us,"
                       " slot worst %.2f us, video %.1f%% of core 0 | %lu frames/s, late %lu/%lu\n",
-                      gVidMode, gUlaActive, gBorderColor >> 3, w - lastWrites, sw - lastScreen, io - lastIo,
+                      gVidMode, gUlaActive, gBorderColor >> 3, w - lastWrites, sw - lastScreen, io - lastIo, rd - lastReads,
                       r / mhz, f / mhz, 100.0f * gStatBusy / total, frames, gStatSlotLate, gStatRenderLate);
-        lastWrites = w; lastScreen = sw; lastIo = io;
+        lastWrites = w; lastScreen = sw; lastIo = io; lastReads = rd;
     }
 
     if (Serial.available() == 0) return;

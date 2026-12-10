@@ -68,24 +68,24 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
   moving on after each byte.
 - `$40`: any non-zero value turns the palette on.
 - All of these go back to their defaults when the 2068 is switched off.
+- Reading back with `IN`, as PicoVideo answers it:
+  - `BF3Bh`: the register number
+  - `FF3Bh`: the selected palette entry, `$40`, `$41`, `$43`, the font (`$46`), the
+    quad colours (`$47`), the screen copy (`$48`), with the index moving on after each
+    of those three, and the version in `$7F` (46h, the PicoVideo version matched).
+    Other registers read FFh.
+  - port 20h: VSync in bit 7 and HSync in bit 6, low during the pulse, and bit 0 set
+    once anything has been written to the port. PicoVideo reads its VGA sync pins;
+    here they come from the HDMI timing (the same 640 × 480 at 60 Hz), to about a
+    microsecond.
+  - port 21h: the last byte written to it.
 
 Tested on a 2068 over HDMI on 10 December with `test/2068/pvcompat`: mode 3 with its own
 colours, Speccy Black off and on, 64 columns through `$43`, 80 columns with a new letter
-loaded, and the palette turned on with `$40` = 2.
+loaded, and the palette turned on with `$40` = 2. Reading back tested the same day
+with `test/2068/pvread`, a BASIC program that checks each read.
 
-**Missing here:**
-- **Reading back.** The card only listens, so an `IN` gets nothing from it. On
-  PicoVideo, reads return:
-  - `BF3Bh`: the register number
-  - `FF3Bh`: the selected palette entry, `$40`, `$41`, `$43`, the font (`$46`), the
-    quad colours (`$47`), the screen copy (`$48`), and the firmware version (`$7F`).
-    Software can use `$7F` to find PicoVideo.
-  - port 20h: VSync and HSync in bits 7 and 6, which lets a program wait for the frame
-  - port 21h: the last byte written to it, a test latch
-
-  The card's data pins go straight to the bus, so answering an `IN` takes driving them
-  for the read, which the card has not done so far. That needs checking against the
-  card's hardware first.
+Nothing on the list from PicoVideo 4.6 is missing now.
 
 **Different, but no program should notice:**
 - Normal (not BRIGHT) colours: here red and green are at level 4 of 7 and blue 2 of 3.
@@ -107,7 +107,9 @@ position *n* + 3, and the key slots line up at 2068 position 6.
   unconnected. Don't use the card alongside another peripheral that chains through
   DZIN and DZOUT.
 - **USB can stay connected:** bus power and USB power are joined through diodes.
-- **The card only listens:** it never drives a bus pin.
+- **The card drives the bus only to answer an `IN`** from BF3Bh, FF3Bh, 20h or 21h. It
+  puts the answer on D0–D7 at 3.3 V, which the Z80 reads as high, and lets go as soon
+  as RD rises (at most about 4 µs). Everything else it only listens to.
 - **HDMI follows the 2068's power.** With USB connected the card stays up when the 2068
   is off, so it watches the Z80 clock instead (GPIO 40, sampled 256 times every 50 ms).
   After 200 ms without a clock it turns the HDMI pins off, so the TV reports no signal,
@@ -131,7 +133,9 @@ position *n* + 3, and the key slots line up at 2068 position 6.
 - port F4h (paging)
 - ports F5h and F6h (the AY)
 - ports FDh and FCh (Megabank)
-- the ULAplus ports BF3Bh and FF3Bh
+- the ULAplus ports BF3Bh and FF3Bh, with PicoVideo's registers 42h–47h
+- PicoVideo's ports 20h and 21h
+- `IN` from BF3Bh, FF3Bh, 20h and 21h, which it answers
 
 Port handling follows PicoVideo 4.6.
 

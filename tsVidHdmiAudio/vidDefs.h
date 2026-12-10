@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <stdint.h>
 
-#define SOFTWARE_VER 0x42
+#define SOFTWARE_VER 0x46   // read from register 7Fh: the PicoVideo version this matches
 
 #define ATTR_BLACK 0x00
 #define ATTR_BLUE 0x01

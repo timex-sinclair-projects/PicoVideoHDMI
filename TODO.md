@@ -2,12 +2,8 @@
 
 ## Compatibility with PicoVideo
 Checked against PicoVideo 4.6 on 10 December 2026: see "Compatibility with PicoVideo"
-in the README. To close the gaps:
-- Reads (`IN`) from BF3Bh, FF3Bh (including `$7F`, the version), 20h (VSync/HSync) and
-  21h. The card only listens today: first check with the card's hardware that core 1
-  can drive D0–D7 during an `IN` to those ports, and in time.
+in the README. Everything there is done. Left:
 - Maybe the photo palette's normal colours (red and green 5 of 7).
-- Test each on a 2068 with a TAP, like `test/2068/df2hicol`.
 
 ## 512x192 mode with 256 colours, two pages
 - 512x192 at one byte per pixel (RGB332), 96 KB a page, two pages (192 KB) for double

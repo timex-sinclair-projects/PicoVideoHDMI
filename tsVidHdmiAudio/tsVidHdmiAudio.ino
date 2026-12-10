@@ -222,6 +222,10 @@ static const uint32_t *__not_in_flash_func(line_island)(unsigned line) {
 volatile uint32_t gStatRenderMax, gStatFillMax;   // cycles, worst one line
 volatile uint32_t gStatBusy, gStatTotal;          // video cycles working / elapsed, last second
 volatile uint32_t gStatSlotLate, gStatRenderLate, gStatFrames;
+// Where the output frame is, for PicoVideo's port 20h (VSync and HSync) on core 1: the
+// microsecond timer when the line DMA reached line gFrameEpochLine of a new frame.
+extern "C" volatile uint32_t gFrameEpochUs, gFrameEpochLine;
+volatile uint32_t gFrameEpochUs, gFrameEpochLine;
 
 static inline uint32_t cycles(void) { return m33_hw->dwt_cyccnt; }
 
@@ -530,7 +534,11 @@ static bool __not_in_flash_func(videoPoll)() {
 
         // 2. Picture lines, up to RENDER_AHEAD ahead of the one DMA is on.
         unsigned beam = line < blank ? 0 : (line - blank) >> 1;
-        if (line < last_frame_line) gStatFrames++;
+        if (line < last_frame_line) {
+            gStatFrames++;
+            gFrameEpochUs = timer0_hw->timerawl;
+            gFrameEpochLine = line;
+        }
         last_frame_line = line;
         if (line >= blank && next_y240 != 0 && next_y240 <= beam)
             gStatRenderLate++;   // DMA reached a line before it was drawn

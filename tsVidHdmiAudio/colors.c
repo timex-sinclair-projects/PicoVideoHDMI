@@ -53,7 +53,7 @@ void __not_in_flash_func(writeUlaColor)(uint16_t colorVal, uint8_t colorAdr) {
     gPaletteDirty = true;
 }
 
-uint16_t readUlaColor(uint8_t colorAdr) {
+uint16_t __not_in_flash_func(readUlaColor)(uint8_t colorAdr) {
     if (colorAdr > 191)
         return ulaColors[colorAdr & 63];
     return ulaColors[colorAdr & 63] >> 1;
