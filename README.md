@@ -124,6 +124,10 @@ Megabank bank. `$50`–`$53` read back through `FF3Bh`. The pages take 192 KB of
 RAM, and go back to black when the 2068 is switched off. `test/2068/hi8test.asm` shows
 both routes.
 
+`test/2068/boardtest` is PicoVideo's board test adapted to this card: every mode and
+register shared with PicoVideo 4.6, mode 9 through both routes, and fifteen checks read
+back from the card, in six and a half minutes. It hasn't run on a card yet.
+
 ## Gamma
 
 Every colour starts as a level of 0–7 (0–3 for standard blue) and goes out as
