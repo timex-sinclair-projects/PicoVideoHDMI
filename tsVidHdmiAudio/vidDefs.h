@@ -66,6 +66,11 @@
 #define GAMMA10_MAX     30
 #define GAMMA10_DEFAULT 10
 
+// Normal (not BRIGHT) colours' level out of 255, register 55h. 182 is 5/7, as PicoVideo's
+// photo palette: about half the light of BRIGHT on a typical display. A Spectrum's
+// own output is nearer 205 (80%); 146 (4/7) is what this card used before.
+#define NORMAL_DEFAULT  182
+
 #ifdef __cplusplus
 extern "C"{
 #endif

@@ -29,13 +29,10 @@ extern unsigned char speccyBlack, biColor[4];
 
 volatile bool gPaletteDirty = true;
 
-// Standard colours as 3-bit levels packed RRRGGGBB (blue 2 bits). Index: bright << 3 |
-// G R B, as the attribute. Normal is about half (R, G 4/7; B 2/3), bright is full;
-// bright black is black.
-static const uint8_t stdRgb332[16] = {
-    0x00, 0x02, 0x80, 0x82, 0x10, 0x12, 0x90, 0x92,
-    0x00, 0x03, 0xe0, 0xe3, 0x1c, 0x1f, 0xfc, 0xff,
-};
+// Standard colours: each channel off, at the normal level or full (BRIGHT). Index:
+// bright << 3 | G R B, as the attribute. Bright black is black. The normal level is a
+// setting, gNormal (register 55h): how bright a normal colour is, out of 255 for BRIGHT,
+// before gamma.
 
 // ULA Plus colours, 9 bits: GGGRRRBBB. The standard ULA Plus palette has only two blue
 // bits (GGGRRRBB); writeUlaColor() extends the blue as before.
@@ -97,7 +94,16 @@ volatile uint8_t gGamma10 = GAMMA10_DEFAULT;
 static uint8_t gammaApplied;
 static uint8_t __not_in_flash("tables") level3[8], level2[4];   // 3- and 2-bit to 8-bit
 
+volatile uint8_t gNormal = NORMAL_DEFAULT;
+static uint8_t normalApplied, normal8;   // normal8: gNormal after gamma
+
 static inline unsigned lv3(unsigned v) { return level3[v & 7]; }
+
+// A standard colour, index bright << 3 | G R B.
+static inline uint16_t stdColor(unsigned c) {
+    unsigned on = (c & 8) ? 255u : normal8;
+    return px565(c & 2 ? on : 0, c & 4 ? on : 0, c & 1 ? on : 0);
+}
 static inline unsigned lv2(unsigned v) { return level2[v & 3]; }
 
 static unsigned gammaLevel(unsigned v, unsigned top, float g) {
@@ -106,17 +112,20 @@ static unsigned gammaLevel(unsigned v, unsigned top, float g) {
 
 // Returns whether the setting changed (so it can be saved). Out-of-range values are
 // taken as the nearest end.
+// The normal level (gNormal) goes through gamma too.
 bool vidGammaApply(void) {
-    unsigned g10 = gGamma10;
+    unsigned g10 = gGamma10, n = gNormal;
     if (g10 < GAMMA10_MIN) g10 = GAMMA10_MIN;
     if (g10 > GAMMA10_MAX) g10 = GAMMA10_MAX;
     gGamma10 = (uint8_t)g10;
-    if (g10 == gammaApplied && level3[7])
+    if (g10 == gammaApplied && n == normalApplied && level3[7])
         return false;
     gammaApplied = (uint8_t)g10;
+    normalApplied = (uint8_t)n;
     float g = g10 / 10.0f;
     for (unsigned v = 0; v < 8; v++) level3[v] = (uint8_t)gammaLevel(v, 7, g);
     for (unsigned v = 0; v < 4; v++) level2[v] = (uint8_t)gammaLevel(v, 3, g);
+    normal8 = (uint8_t)gammaLevel(n, 255, g);
     gPaletteDirty = true;
     return true;
 }
@@ -160,8 +169,8 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
             paper = grb332To565((uint8_t)(ulaColors[clut | 8 | ((a >> 3) & 7)] >> 1));
         } else {
             unsigned bright = (a & 0x40) ? 8 : 0;
-            ink = rgb332To565(stdRgb332[bright | (a & 7)]);
-            paper = rgb332To565(stdRgb332[bright | ((a >> 3) & 7)]);
+            ink = stdColor(bright | (a & 7));
+            paper = stdColor(bright | ((a >> 3) & 7));
             // PicoVideo register 42h = 0: bright black is dark grey, not black.
             if (!speccyBlack && bright) {
                 if ((a & 7) == 0) ink = rgb332To565(0x25);
@@ -175,7 +184,7 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
         attrDiff[a] = p ^ i;
     }
     for (unsigned c = 0; c < 8; c++)
-        stdBorder[c] = rgb332To565(stdRgb332[c]) * 0x00010001u;
+        stdBorder[c] = stdColor(c) * 0x00010001u;
     for (unsigned c = 0; c < 256; c++)
         grb565[c] = grb332To565((uint8_t)c);
     for (unsigned k = 0; k < 4; k++)

@@ -411,9 +411,10 @@ static void host_power_poll(void) {
 // ---------------------------------------------------------------- settings
 // Kept in the card's I2C EEPROM (a 24C32 at 50h on I2C1, GPIO42/43), so they survive
 // power-off without writing the RP2350's flash, which would stop the video. Our bytes
-// sit at the top of it: 'G', then gamma x 10. A change is written once it has stood
-// for 2 s, so holding a key or a program stepping through values writes once.
-extern "C" volatile uint8_t gGamma10;
+// sit at the top of it: 'G', gamma x 10, 'N', the normal colours' level. A change is
+// written once it has stood for 2 s, so holding a key or a program stepping through
+// values writes once.
+extern "C" volatile uint8_t gGamma10, gNormal;
 extern "C" bool vidGammaApply(void);
 #define SETTINGS_I2C 0x50
 #define SETTINGS_ADR 0x0FF0
@@ -447,10 +448,12 @@ static void settings_load(void) {
     Wire1.setSCL(43);
     Wire1.setClock(100000);
     Wire1.begin();
-    uint8_t b[2];
-    settings_found = eeprom_read(SETTINGS_ADR, b, 2);
+    uint8_t b[4];
+    settings_found = eeprom_read(SETTINGS_ADR, b, 4);
     if (settings_found && b[0] == 'G' && b[1] >= GAMMA10_MIN && b[1] <= GAMMA10_MAX)
         gGamma10 = b[1];
+    if (settings_found && b[2] == 'N')
+        gNormal = b[3];
     vidGammaApply();
 }
 
@@ -461,8 +464,8 @@ static void settings_poll(void) {
     }
     if (settings_pending && millis() - settings_changed_ms >= 2000) {
         settings_pending = false;
-        const uint8_t b[2] = {'G', gGamma10};
-        if (settings_found && !eeprom_write(SETTINGS_ADR, b, 2))
+        const uint8_t b[4] = {'G', gGamma10, 'N', gNormal};
+        if (settings_found && !eeprom_write(SETTINGS_ADR, b, 4))
             Serial.println("settings: EEPROM write failed");
     }
 }

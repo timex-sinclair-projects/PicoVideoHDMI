@@ -141,6 +141,24 @@ in steps of 0.1.
 Checked on a 2068 on 10 December: the normal white paper of the BASIC screen darkens and
 lightens with the setting, and a value survives a restart.
 
+### Normal colours
+
+Normal (not BRIGHT) colours have every channel that's on at one level, out of 255 for
+BRIGHT, before gamma. It's register `$55` (`OUT 48955,85: OUT 65339,n`), `{` / `}` over
+USB in steps of 5, and kept in the EEPROM next to gamma. It starts at 182, 5/7, the level
+of PicoVideo's photo palette. For comparison:
+
+| Level | Share of BRIGHT | Where from |
+| --- | --- | --- |
+| 146 | 57% | this card until 10 December (4/7) |
+| 182 | 71% | PicoVideo's photo palette (5/7), the default |
+| 205 | 80% | measured from a Spectrum's colour bars |
+
+`test/2068/bars.bas` draws each colour normal then BRIGHT, with the settings on the
+bottom line. A monitor in a "vivid" or "dynamic" picture mode can push normal blue, green
+and cyan to full: on one, at 182 they matched BRIGHT; at 100 they showed two shades, so
+the card was right and the monitor was flattening them. Use a standard or sRGB mode.
+
 ## Connecting it to a TS2068
 
 The card's ZX81 edge fits positions 4–26 of the 2068's rear connector, which are the

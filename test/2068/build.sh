@@ -23,6 +23,8 @@ python3 codetap.py "$OUT/df2hicol.tap" df2hicolc 49152 "$OUT/df2hicol.bin"
 
 bas pvread
 
+bas bars
+
 bas pvcompat
 sjasmplus --nologo --msg=war pvcompat.asm
 mv pvcompat.bin "$OUT/"
