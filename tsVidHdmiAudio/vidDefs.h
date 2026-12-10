@@ -64,9 +64,9 @@
 // Gamma x 10, register 54h: the range and the value until one is saved.
 #define GAMMA10_MIN     5
 #define GAMMA10_MAX     30
-#define GAMMA10_DEFAULT 13    // 1.3: normal colours at about 64% of BRIGHT (182 -> 164)
+#define GAMMA10_DEFAULT 13    // 1.3: normal colors at about 64% of BRIGHT (182 -> 164)
 
-// Normal (not BRIGHT) colours' level out of 255, register 55h. 182 is 5/7, as PicoVideo's
+// Normal (not BRIGHT) colors' level out of 255, register 55h. 182 is 5/7, as PicoVideo's
 // photo palette: about half the light of BRIGHT on a typical display. A Spectrum's
 // own output is nearer 205 (80%); 146 (4/7) is what this card used before.
 #define NORMAL_DEFAULT  182

@@ -16,9 +16,9 @@
 140 REM screen copy: index 1800h, the first attribute
 150 OUT r,68: OUT d,0: OUT r,69: OUT d,24: OUT r,72
 160 LET g=IN d: LET w=PEEK 22528: LET n$="screen copy 48h": GO SUB 900
-170 REM quad colours, as last set
+170 REM quad colors, as last set
 180 OUT r,68: OUT d,0: OUT r,71
-190 PRINT "quad colours: ";: FOR i=1 TO 4: PRINT IN d;" ";: NEXT i: PRINT
+190 PRINT "quad colors: ";: FOR i=1 TO 4: PRINT IN d;" ";: NEXT i: PRINT
 200 REM port 20h: sync bits, then bit 0 after a write
 210 LET h=0: LET v=0: FOR i=1 TO 300: LET g=IN 32: IF g<128 THEN LET v=v+1
 220 IF g-128*INT (g/128)<64 THEN LET h=h+1

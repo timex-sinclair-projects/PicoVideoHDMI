@@ -3,12 +3,12 @@
 ;
 ; Shows only over HDMI: the 2068's own display keeps the BASIC screen. A key moves on:
 ;   1. Page 0, written through the memory window at 0000h (the 2068's ROM, so no RAM
-;      is touched), shown in mode 9 with a blue border: all 256 colours in a 16 x 16
-;      grid of blocks 32 pixels wide and 12 lines tall, colour = row * 16 + column:
+;      is touched), shown in mode 9 with a blue border: all 256 colors in a 16 x 16
+;      grid of blocks 32 pixels wide and 12 lines tall, color = row * 16 + column:
 ;      black at the top left, white at the bottom right. Blue steps up within each
 ;      group of 4 blocks, red across the row, green down the screen.
 ;   2. Page 1, written through port E0h while page 0 stays on screen, then shown:
-;      diagonal colour bands (x + 2y) inside a one-pixel white frame on all 4 edges.
+;      diagonal color bands (x + 2y) inside a one-pixel white frame on all 4 edges.
 ;   3. The two pages swapped every half second, timed from port 20h's VSync, until a
 ;      key: the switch should be clean, with no half-and-half frame.
 ;   4. Back to BASIC.
@@ -55,7 +55,7 @@ start:
         add a,a
         ld h,a
         ld l,0
-        ld a,c                  ; colour of the row's first block: (y / 12) * 16
+        ld a,c                  ; color of the row's first block: (y / 12) * 16
         ld b,0
 .div:   sub 12
         jr c,.dd

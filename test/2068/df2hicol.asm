@@ -1,18 +1,18 @@
-; DF2 and hi-colour test for the TS2068 (and PicoVideoHDMI).
+; DF2 and hi-color test for the TS2068 (and PicoVideoHDMI).
 ; Build: test/2068/build.sh. Loaded at 49152 by df2hicol.bas, which CLEARs 32767.
 ;
 ; The 2068 keeps system code and BASIC in 6000h-7AFFh, the memory DF2 and the
-; hi-colour attributes use, so this runs with interrupts off and puts both screen
+; hi-color attributes use, so this runs with interrupts off and puts both screen
 ; areas back before it returns:
-;   1. DF2 (OUT 255,1): red border, a colour checkerboard and text, drawn at 6000h.
+;   1. DF2 (OUT 255,1): red border, a color checkerboard and text, drawn at 6000h.
 ;      The BASIC screen, still in DF1, must not show.
-;   2. Hi-colour (OUT 255,2): green border. The DF1 bitmap with an attribute for
+;   2. Hi-color (OUT 255,2): green border. The DF1 bitmap with an attribute for
 ;      every bitmap byte, at the same place in DF2. Each pixel line of a cell gets
 ;      its own paper and ink, which the normal mode can't do:
 ;        - columns 0-15: bitmap 00h, so each line shows its paper: a rainbow of
 ;          one-pixel stripes, black at the top of each cell, white at the bottom;
 ;        - columns 16-31: bitmap F0h, ink on the left half of each cell, paper on
-;          the right, with ink the opposite colour of paper;
+;          the right, with ink the opposite color of paper;
 ;        - columns 8-15 and 24-31 bright.
 ;   3. Back to the mode it found, with both screens restored.
 ; A key moves to the next step.
@@ -22,7 +22,7 @@
 
 SAVE    equ 8000h               ; 13824 bytes: DF1, then 6000h-7AFFh
 CHARS   equ 23606               ; system variable: character set - 256
-BORDCR  equ 23624               ; system variable: border colour in bits 3-5
+BORDCR  equ 23624               ; system variable: border color in bits 3-5
 
 start:
         di
@@ -39,7 +39,7 @@ start:
         cp 1
         jr z,.keep              ; DF2
         cp 2
-        jr z,.keep              ; hi-colour
+        jr z,.keep              ; hi-color
         cp 6
         jr z,.keep              ; 64 columns
 .mode0: ld b,0
@@ -115,7 +115,7 @@ start:
         out (0FFh),a
         call waitkey
 
-; ---- 2. Hi-colour
+; ---- 2. Hi-color
         ld c,0                  ; pixel line y
 .yl:    ld a,c                  ; HL = bitmap address of line y, column 0
         and 0C0h
@@ -191,7 +191,7 @@ start:
 
         ld a,4                  ; green border
         out (0FEh),a
-        ld a,2                  ; hi-colour
+        ld a,2                  ; hi-color
         out (0FFh),a
         call waitkey
 
@@ -282,9 +282,9 @@ savedFF: db 0
 scrHi:  db 40h
 
 txtDf2a: db "DF2: THE SECOND SCREEN AT 6000h",0
-txtDf2b: db "RED BORDER, COLOUR CHECKERBOARD",0
-txtDf2c: db "PRESS A KEY FOR HI-COLOUR",0
-txtHi1:  db "HI-COLOUR: A COLOUR PER LINE",0
+txtDf2b: db "RED BORDER, COLOR CHECKERBOARD",0
+txtDf2c: db "PRESS A KEY FOR HI-COLOR",0
+txtHi1:  db "HI-COLOR: A COLOR PER LINE",0
 txtHi2:  db "PRESS A KEY TO RETURN TO BASIC",0
 
         ds 64

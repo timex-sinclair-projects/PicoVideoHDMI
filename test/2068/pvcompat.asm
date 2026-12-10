@@ -3,11 +3,11 @@
 ;
 ; Exercises PicoVideo's own features, which show only on PicoVideo or PicoVideoHDMI
 ; (the 2068's own display shows rubbish for most of it). A key moves to each next step:
-;   1. Mode 3, quad colour (OUT 255,3), red border, colours set through registers 44h
+;   1. Mode 3, quad color (OUT 255,3), red border, colors set through registers 44h
 ;      and 47h: blue, red, green, white. Top half: bands 8 lines tall in that order.
 ;      Bottom half: fine stripes, blue red green white white green red blue, repeated.
 ;   2. Speccy Black off (register 42h = 0), black border: the left half of the screen
-;      is BRIGHT black paper, so dark grey; the right half normal black.
+;      is BRIGHT black paper, so dark gray; the right half normal black.
 ;   3. Speccy Black back on (42h = 1): both halves black.
 ;   4. 64 columns (OUT 255,6) with register 43h: text for DF2's columns written
 ;      through DF1's addresses. Reads as whole words, upper case from DF1 and lower
@@ -56,8 +56,8 @@ start:
         ld bc,6912
         ldir
 
-; ---- 1. Mode 3, quad colour
-        ld a,44h                ; colour index 0
+; ---- 1. Mode 3, quad color
+        ld a,44h                ; color index 0
         ld e,0
         call ureg
         ld a,47h
@@ -77,7 +77,7 @@ start:
 .ql:    ld a,c
         cp 96
         jr nc,.stripes
-        rrca                    ; bands: colour (line / 8) and 3, four pixels a byte
+        rrca                    ; bands: color (line / 8) and 3, four pixels a byte
         rrca
         rrca
         and 3
@@ -95,8 +95,8 @@ start:
         ld e,a
         jr .qput
 .stripes:
-        ld d,1Bh                ; DF1: colours 0 1 2 3
-        ld e,0E4h               ; DF2: colours 3 2 1 0
+        ld d,1Bh                ; DF1: colors 0 1 2 3
+        ld e,0E4h               ; DF2: colors 3 2 1 0
 .qput:  ld b,32
 .qb:    ld (hl),d
         set 5,h                 ; DF2 is 2000h above
@@ -388,7 +388,7 @@ boxA:   db 0FFh, 81h, 81h, 81h, 81h, 81h, 81h, 0FFh
 fontA:  db 3Ch, 66h, 66h, 7Eh, 66h, 66h, 66h, 00h
 
 txtSb1: db "SPECCY BLACK OFF (42h=0):",0
-txtSb2: db "LEFT GREY, RIGHT BLACK",0
+txtSb2: db "LEFT GRAY, RIGHT BLACK",0
 txtSb3: db "KEY: 42h=1, BOTH BLACK, KEY",0
 txtU1:  db "ULAPLUS ON WITH 40h=2:",0
 txtU2:  db "PAPER AND BORDER RED",0

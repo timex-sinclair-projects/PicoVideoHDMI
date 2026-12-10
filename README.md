@@ -26,15 +26,15 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
 - AY sound over HDMI, from BASIC's `SOUND`: tones, noise and envelopes
 - HDMI following the 2068's power (10 December): no signal while the 2068 is off, the
   picture back when it's switched on, and reflashing over USB with the 2068 on and off
-- DF2 and hi-colour, driven by the 2068 (10 December), with `test/2068/df2hicol`: the
+- DF2 and hi-color, driven by the 2068 (10 December), with `test/2068/df2hicol`: the
   same three screens over HDMI as on the 2068's own display
-- mode 9, 512 × 192 in 256 colours (10 December), with `test/2068/hi8test`: a page
+- mode 9, 512 × 192 in 256 colors (10 December), with `test/2068/hi8test`: a page
   written through the memory window at 0000h, a page written through port E0h while
   the other is shown, and the two swapped every half second without tearing
 
 **On USB alone, with the sketch's test screens:**
-- every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
-- ULAplus colours
+- every mode: DF1, DF2, hi-color, 64 columns, 64 columns with attributes, 80-column text
+- ULAplus colors
 - the 1 kHz tone, with 1 and with 4 samples per packet
 
 Not tested yet:
@@ -49,7 +49,7 @@ This compares the sketch with PicoVideo's firmware (`timex-sinclair-projects/pic
 version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both sources.
 
 **The same:**
-- Port FFh: modes 0, 1, 2, 3, 6 and 7, and the 64-column colours (BRIGHT off, paper the
+- Port FFh: modes 0, 1, 2, 3, 6 and 7, and the 64-column colors (BRIGHT off, paper the
   complement of ink). Mode values with no renderer show DF1 on both.
 - Port FEh border, and port F4h paging away chunks 2 and 3.
 - Megabank: `OUT FDh` selects a register, `OUT FCh` writes OWN2 and OWN3, low byte of the
@@ -61,11 +61,11 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
 - 80 columns (mode 5): 24 rows of 80 characters at 4000h, attributes at 4000h + 1920
   (4780h), the VGA 8×8 font, no border.
 - FLASH swaps every 32 frames.
-- Mode 3, quad colour: two bits a pixel, top bits first. DF1 and DF2 are each in plain
+- Mode 3, quad color: two bits a pixel, top bits first. DF1 and DF2 are each in plain
   linear order, 32 bytes a line, and each line alternates their bytes, DF1 first, as 64
-  columns does. The four colours (GGGRRRBB) are written through `$44` (index) and `$47`.
+  columns does. The four colors (GGGRRRBB) are written through `$44` (index) and `$47`.
 - `$42`, Speccy Black: non-zero (the default, as PicoVideo's "photo palette" build)
-  shows bright black as black; 0 shows it dark grey.
+  shows bright black as black; 0 shows it dark gray.
 - `$43`: while non-zero, writes to DF1's addresses go to DF2, for 64 columns without
   moving BASIC.
 - `$44`, `$45`, `$46`: load the 80-column font, eight bytes a character, the index
@@ -75,7 +75,7 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
 - Reading back with `IN`, as PicoVideo answers it:
   - `BF3Bh`: the register number
   - `FF3Bh`: the selected palette entry, `$40`, `$41`, `$43`, the font (`$46`), the
-    quad colours (`$47`), the screen copy (`$48`), with the index moving on after each
+    quad colors (`$47`), the screen copy (`$48`), with the index moving on after each
     of those three, and the version in `$7F` (46h, the PicoVideo version matched).
     Other registers read FFh.
   - port 20h: VSync in bit 7 and HSync in bit 6, low during the pulse, and bit 0 set
@@ -85,14 +85,14 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
   - port 21h: the last byte written to it.
 
 Tested on a 2068 over HDMI on 10 December with `test/2068/pvcompat`: mode 3 with its own
-colours, Speccy Black off and on, 64 columns through `$43`, 80 columns with a new letter
+colors, Speccy Black off and on, 64 columns through `$43`, 80 columns with a new letter
 loaded, and the palette turned on with `$40` = 2. Reading back tested the same day
 with `test/2068/pvread`, a BASIC program that checks each read.
 
 Nothing on the list from PicoVideo 4.6 is missing now.
 
 **Different, but no program should notice:**
-- Normal (not BRIGHT) colours: here red and green are at level 4 of 7 and blue 2 of 3.
+- Normal (not BRIGHT) colors: here red and green are at level 4 of 7 and blue 2 of 3.
   PicoVideo's photo palette uses red and green 5 of 7.
 - Mode 9 (`VID_HIRES8`) and ports E0h–E2h: PicoVideo reserves them for an 8-bit mode
   it never finished (it stores the bytes but shows DF1). Here they are the 512 × 192
@@ -100,7 +100,7 @@ Nothing on the list from PicoVideo 4.6 is missing now.
 - Port 20h writes: PicoVideo keeps the byte and sets a status bit, but nothing else
   uses it.
 
-## Mode 9: 512 × 192 in 256 colours, two pages
+## Mode 9: 512 × 192 in 256 colors, two pages
 
 A mode of this card's own, on the mode number and ports PicoVideo reserved for it.
 512 × 192 pixels, a byte a pixel, in two pages of 96 KB, so a program can draw one while
@@ -109,12 +109,12 @@ the other is shown.
 | What | How |
 | --- | --- |
 | Turn it on | register `$41` = 9 while `$40` is non-zero (`OUT 48955,65: OUT 65339,9`, then `OUT 48955,64: OUT 65339,1`). `$41` = 0 goes back. |
-| Pixels | GGGRRRBB, the colour byte ULAplus and PicoVideo use. Line *y* starts at *y* × 512, top line first. |
+| Pixels | GGGRRRBB, the color byte ULAplus and PicoVideo use. Line *y* starts at *y* × 512, top line first. |
 | Page shown | `$50`, 0 or 1. A change shows from the next whole frame, so there's no tearing. |
 | Page written | `$51`, 0 or 1, for both routes below. |
 | Through a port | set the address with `OUT E1h` (bits 0–7), `E2h` (8–15) and `E3h` (16–17), then `OUT E0h` each byte. The address moves on after each, and wraps at 96 KB. With OTIR a full page takes about 0.6 s. |
 | Through memory | `$52` = *n* (1–6) and every memory write to the 16 KB that starts at `$53` (00h, 80h or C0h) also goes to part *n* − 1 of the page: lines 32(*n* − 1) to 32*n* − 1. `$52` = 0 turns it off. |
-| Border | the normal BORDER colour, all round. |
+| Border | the normal BORDER color, all round. |
 | Registers | `$50`–`$53`; `$54` is gamma (see below). |
 
 The window at 0000h (the default) catches writes to the 2068's ROM, which ignores them,
@@ -130,7 +130,7 @@ back from the card, in six and a half minutes. It hasn't run on a card yet.
 
 ## Gamma
 
-Every colour starts as a level of 0–7 (0–3 for standard blue) and goes out as
+Every color starts as a level of 0–7 (0–3 for standard blue) and goes out as
 255 × (level / 7)<sup>gamma</sup>. Gamma 1.0 is a straight line; more darkens the levels in
 between, less lightens them; black and full brightness stay put. The range is 0.5 to 3.0
 in steps of 0.1. It starts at 1.3 until a value is saved.
@@ -146,12 +146,12 @@ in steps of 0.1. It starts at 1.3 until a value is saved.
 Checked on a 2068 on 10 December: the normal white paper of the BASIC screen darkens and
 lightens with the setting, and a value survives a restart.
 
-### Normal colours
+### Normal colors
 
-Normal (not BRIGHT) colours have every channel that's on at one level, out of 255 for
+Normal (not BRIGHT) colors have every channel that's on at one level, out of 255 for
 BRIGHT, before gamma. It's register `$55` (`OUT 48955,85: OUT 65339,n`), `{` / `}` over
 USB in steps of 5, and kept in the EEPROM next to gamma. It starts at 182, 5/7, the level
-of PicoVideo's photo palette, and gamma starts at 1.3, which puts normal colours at
+of PicoVideo's photo palette, and gamma starts at 1.3, which puts normal colors at
 about 64% of BRIGHT (164) for a clearer step on displays that flatten it. These are
 starting values until the output is measured with an HDMI capture. For comparison:
 
@@ -159,9 +159,9 @@ starting values until the output is measured with an HDMI capture. For compariso
 | --- | --- | --- |
 | 146 | 57% | this card until 10 December (4/7) |
 | 182 | 71% | PicoVideo's photo palette (5/7), the default |
-| 205 | 80% | measured from a Spectrum's colour bars |
+| 205 | 80% | measured from a Spectrum's color bars |
 
-`test/2068/bars.bas` draws each colour normal then BRIGHT, with the settings on the
+`test/2068/bars.bas` draws each color normal then BRIGHT, with the settings on the
 bottom line. A monitor in a "vivid" or "dynamic" picture mode can push normal blue, green
 and cyan to full: on one, at 182 they matched BRIGHT; at 100 they showed two shades, so
 the card was right and the monitor was flattening them. Use a standard or sRGB mode.
@@ -199,7 +199,7 @@ position *n* + 3, and the key slots line up at 2068 position 6.
 **What core 1 acts on:**
 - memory writes to 4000h–7FFFh, which go into the screen copy unless port F4 or a
   TS-2068 Megabank bank has paged that chunk away
-- port FFh (video mode, 64-column colour)
+- port FFh (video mode, 64-column color)
 - port FEh (border, and the beeper and MIC bits)
 - port F4h (paging)
 - ports F5h and F6h (the AY)
@@ -228,7 +228,7 @@ Measured at 252 MHz. Each rendered line has 63.5 µs, because it goes out twice.
 | 64 columns, attributes | 27 µs | 5.7 µs | 11.5 µs |
 | 80 columns | 31 µs | 7.8 µs | 11.9 µs |
 | 80 columns, ULAplus | 37 µs | 7.8 µs | not measured |
-| Mode 9, 512×192 in 256 colours | none | none | 13.0 µs |
+| Mode 9, 512×192 in 256 colors | none | none | 13.0 µs |
 
 The RGB565 figures are the worst line in a second, from the status line, with the
 sketch's test screens (mode 9 with `hi8test` on a 2068). Core 0's load went from about
@@ -243,13 +243,13 @@ Arduino default) or at -O2 gives the same numbers.
 1. **RGB565 pixels, two bytes each, instead of RGB888 at four.** A line is 1,280 bytes,
    not 2,560. (Until 10 December it was RGB332 at one byte, but that leaves the encoder
    no levels between the 2068's: white only reached 224 of 255, and there was no room
-   for gamma.) Every colour starts as 3-bit levels (2-bit for standard blue), as the
+   for gamma.) Every color starts as 3-bit levels (2-bit for standard blue), as the
    2068, ULAplus and PicoVideo define them, and becomes RGB565 in one function,
    `px565()`, each level a fraction of full brightness (level / 7, or / 3). Jeff's 9-bit
    ULAplus blue is kept in `ulaColors`; its lowest bit, always 0, isn't used.
-2. **Colours are worked out once per attribute, not once per cell.** Two 256-entry tables
+2. **Colors are worked out once per attribute, not once per cell.** Two 256-entry tables
    hold, for each attribute byte:
-   - the paper colour in both halves of a word, one table per flash phase
+   - the paper color in both halves of a word, one table per flash phase
    - ink XOR paper
 
    Two pixels are `paper ^ (diff & mask[two bits])`. The tables are rebuilt only when the
@@ -261,12 +261,12 @@ Arduino default) or at -O2 gives the same numbers.
    - nothing on the per-line path calls into flash
 4. **Bus snooping:** the TS2068 bus is watched on core 1, with video on core 0.
 
-**Behaviour fixed along the way:**
-- **ULAplus paper colours** now use the attribute's CLUT (bits 6–7). They always came
+**Behavior fixed along the way:**
+- **ULAplus paper colors** now use the attribute's CLUT (bits 6–7). They always came
   from CLUT 0.
 - **The line ring** is 40 lines, so 240 divides it. With 32, the bottom 16 lines shared
   buffers with the top 16. Both are border, so it didn't show.
-- **Mode 2 (`VID_HIRES`)** is TS hi-colour: the DF1 bitmap, with an attribute for each
+- **Mode 2 (`VID_HIRES`)** is TS hi-color: the DF1 bitmap, with an attribute for each
   bitmap byte at the same place in DF2.
 
 ## Sound
@@ -321,7 +321,7 @@ port at 1200 baud drops it into BOOTSEL, and then `picotool load -x` (or the Ard
 upload) writes the new firmware.
 
 **Status line:** USB serial at 115200 prints, once a second:
-- the mode, ULAplus state and border colour
+- the mode, ULAplus state and border color
 - the audio source, and beeper changes and AY writes per second
 - bus writes per second: all, screen, I/O
 - the worst line render and slot fill
@@ -333,7 +333,7 @@ upload) writes the new firmware.
 | Key | Does |
 | --- | --- |
 | 1–5 | Jeff's test screens, drawn over whatever the 2068 shows |
-| h | hi-colour test screen |
+| h | hi-color test screen |
 | t / f | ULAplus on / off |
 | a | next audio source |
 | p | audio packing: 1 or 4 samples a packet at least |

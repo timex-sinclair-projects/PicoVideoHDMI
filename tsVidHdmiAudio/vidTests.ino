@@ -165,11 +165,11 @@ static uint32_t lastBeep = 0, lastAy = 0;
     if (!menuShown) {
         menuShown = true;
         Serial.println("1-5. Jeff's test screens: DF1, DF2, 64 col, 64 col + attrs, 80 col text");
-        Serial.println("h. hi-colour test   t/f. ULAplus on/off");
+        Serial.println("h. hi-color test   t/f. ULAplus on/off");
         Serial.println("a. audio: silence, 1 kHz tone, push ring, 2068 beeper and AY   p. 1 or 4 samples a packet");
         Serial.println("v. HDMI always on, or following the 2068's power (the default)");
         Serial.println("b. last 32 I/O writes from the 2068   g. bus pin levels");
-        Serial.println("[ ]. gamma down / up by 0.1   { }. normal colours' level down / up by 5 (both kept)");
+        Serial.println("[ ]. gamma down / up by 0.1   { }. normal colors' level down / up by 5 (both kept)");
     }
 
     if (millis() - last_print >= 1000) {

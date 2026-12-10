@@ -5,7 +5,7 @@
 // PicoVideo):
 //   - a memory write to 4000h-7FFFh goes into gDfRam (DF1 at 0, DF2 at 2000h), unless
 //     port F4 or a TS-2068 Megabank bank has that chunk paged away from the home bank;
-//   - an I/O write to FFh (video mode, 64-column colour), FEh (border and beeper), F4h (paging),
+//   - an I/O write to FFh (video mode, 64-column color), FEh (border and beeper), F4h (paging),
 //     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh (with PicoVideo's registers
 //     42h-47h) updates the video state;
 //   - an I/O write to F5h/F6h (the AY's register select and data) is queued for the
@@ -198,7 +198,7 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
         case 0x53: hiWinBase = data; hiWinUpdate(); break;
         case 0x54: gGamma10 = data; break;   // core 0 applies and saves these two
         case 0x55: gNormal = data; break;
-        case 0x47:   // mode 3's four colours, GGGRRRBB; the index moves on
+        case 0x47:   // mode 3's four colors, GGGRRRBB; the index moves on
             gfontIndex &= 3;
             biColor[gfontIndex] = data;
             gfontIndex = (gfontIndex + 1) & 3;
@@ -243,7 +243,7 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
 }
 
 // An IN from FF3Bh: the selected register's value, as PicoVideo returns it. Reading the
-// font (46h), the quad colours (47h) or the screen copy (48h) moves the index on.
+// font (46h), the quad colors (47h) or the screen copy (48h) moves the index on.
 static inline __attribute__((always_inline)) unsigned datRead(void) {
     unsigned reg = gUlaAdrReg, v;
     if (reg < 0x40)

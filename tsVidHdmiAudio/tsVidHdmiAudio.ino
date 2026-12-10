@@ -411,7 +411,7 @@ static void host_power_poll(void) {
 // ---------------------------------------------------------------- settings
 // Kept in the card's I2C EEPROM (a 24C32 at 50h on I2C1, GPIO42/43), so they survive
 // power-off without writing the RP2350's flash, which would stop the video. Our bytes
-// sit at the top of it: 'G', gamma x 10, 'N', the normal colours' level. A change is
+// sit at the top of it: 'G', gamma x 10, 'N', the normal colors' level. A change is
 // written once it has stood for 2 s, so holding a key or a program stepping through
 // values writes once.
 extern "C" volatile uint8_t gGamma10, gNormal;

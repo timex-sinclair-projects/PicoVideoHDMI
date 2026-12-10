@@ -3,17 +3,17 @@
 ;
 ; Watch the HDMI screen: the 2068's own display can't show most of these. A key moves
 ; on; screens that animate do so until the key:
-;   1. Mode 0: 32 columns, the 8 colours normal, BRIGHT and FLASHing.
-;   2. Mode 1: DF2, the second screen at 6000h, a colour checkerboard.
-;   3. Mode 2: hi-colour, a paper and ink for every line of every cell.
+;   1. Mode 0: 32 columns, the 8 colors normal, BRIGHT and FLASHing.
+;   2. Mode 1: DF2, the second screen at 6000h, a color checkerboard.
+;   3. Mode 2: hi-color, a paper and ink for every line of every cell.
 ;   4. Mode 6: 64 columns, one ink for the screen (port FFh bits 3-5), stepping through
 ;      the eight.
-;   5. Mode 7: 64 columns with a colour for every cell, from DF1's and DF2's attributes.
-;   6. Mode 3: quad colour, two bits a pixel, the four colours cycling.
-;   7. Mode 5: 80 columns by 24, a colour for every character.
+;   5. Mode 7: 64 columns with a color for every cell, from DF1's and DF2's attributes.
+;   6. Mode 3: quad color, two bits a pixel, the four colors cycling.
+;   7. Mode 5: 80 columns by 24, a color for every character.
 ;   8. ULAplus: all 64 palette entries, papers on the left, inks on the right, one CLUT
 ;      to a band.
-;   9. Mode 9: 512 x 192 in 256 colours, two pages swapping every half second.
+;   9. Mode 9: 512 x 192 in 256 colors, two pages swapping every half second.
 ; Then back to BASIC with the screens, mode and registers put back.
 ; Interrupts stay off throughout: BASIC and the system live in DF2's memory.
 
@@ -22,7 +22,7 @@
 
 SAVE    equ 8000h               ; 13824 bytes: DF1, then 6000h-7AFFh
 CHARS   equ 23606               ; system variable: character set - 256
-BORDCR  equ 23624               ; system variable: border colour in bits 3-5
+BORDCR  equ 23624               ; system variable: border color in bits 3-5
 ULAREG  equ 0BF3Bh
 ULADAT  equ 0FF3Bh
 TITLE   equ 4Fh                 ; bright white on blue
@@ -174,7 +174,7 @@ start:
         out (0FFh),a
         call waitkey
 
-; ---- 3. Mode 2, hi-colour
+; ---- 3. Mode 2, hi-color
         ld c,0                  ; pixel line y
 .yl:    ld a,c                  ; HL = DF1 bitmap address of line y, column 0
         and 0C0h
@@ -286,7 +286,7 @@ start:
         jr .ink
 .inkx:  call release
 
-; ---- 5. Mode 7, 64 columns, colour per cell (same text)
+; ---- 5. Mode 7, 64 columns, color per cell (same text)
         ld hl,5800h
         ld c,0                  ; row
 .ar:    ld b,0                  ; column of each file
@@ -333,14 +333,14 @@ start:
         out (0FFh),a
         call waitkey
 
-; ---- 6. Mode 3, quad colour
+; ---- 6. Mode 3, quad color
         call quadLoad
         ld hl,4000h             ; DF1 then DF2, linear, 32 bytes a line each
         ld c,0
 .ql:    ld a,c
         cp 96
         jr nc,.qs
-        rrca                    ; top half: bands 8 lines tall, colour (line / 8) and 3
+        rrca                    ; top half: bands 8 lines tall, color (line / 8) and 3
         rrca
         rrca
         and 3
@@ -353,7 +353,7 @@ start:
         add a,a
         add a,a
         add a,a
-        add a,e                 ; * 85: the colour in all four pixels
+        add a,e                 ; * 85: the color in all four pixels
         ld d,a
         ld e,a
         jr .qp
@@ -381,7 +381,7 @@ start:
 .qcyc:  ld b,25
         call frames
         jr nz,.qx
-        ld hl,quadCols          ; rotate the four colours
+        ld hl,quadCols          ; rotate the four colors
         ld a,(hl)
         inc hl
         ld de,quadCols
@@ -408,7 +408,7 @@ start:
         ld hl,t7a
         ld de,4000h
         call put80
-        ld de,4000h + 160       ; rows 2-21: every character, a colour to a row
+        ld de,4000h + 160       ; rows 2-21: every character, a color to a row
         ld c,2
         ld a,20h
 .r80:   push af
@@ -459,7 +459,7 @@ start:
         out (0FFh),a
         call waitkey
 
-; ---- 8. ULAplus, all 64 colours
+; ---- 8. ULAplus, all 64 colors
         xor a
         out (0FFh),a
         call clrDF1
@@ -560,7 +560,7 @@ start:
         ld e,0
         call ureg
 
-; ---- 9. Mode 9, 512 x 192 in 256 colours
+; ---- 9. Mode 9, 512 x 192 in 256 colors
         ld a,51h                ; write page 0, through the window at 0000h (over the ROM,
         ld e,0                  ; so no RAM is touched)
         call ureg
@@ -589,7 +589,7 @@ start:
         add a,a
         ld h,a
         ld l,0
-        ld a,c                  ; colour of the row's first block: (y / 12) * 16
+        ld a,c                  ; color of the row's first block: (y / 12) * 16
         ld b,0
 .div:   sub 12
         jr c,.dd
@@ -694,7 +694,7 @@ start:
         ld a,51h
         ld e,0
         call ureg
-        ld hl,quadDefault       ; the card's own quad colours
+        ld hl,quadDefault       ; the card's own quad colors
         ld de,quadCols
         ld bc,4
         ldir
@@ -727,7 +727,7 @@ ureg:   ld bc,ULAREG
         out (c),e
         ret
 
-; Load quadCols as the four quad colours (44h = 0, then 47h four times).
+; Load quadCols as the four quad colors (44h = 0, then 47h four times).
 quadLoad:
         ld a,44h
         ld e,0
@@ -863,7 +863,7 @@ print64:
         jr print64
 
 ; Print the zero-terminated string at HL in mode 3 from line B, character C (0-31):
-; colour 3 on colour 0. Each line alternates DF1 and DF2 bytes, as 64 columns does, so a
+; color 3 on color 0. Each line alternates DF1 and DF2 bytes, as 64 columns does, so a
 ; character's left half goes in DF1 and its right half in DF2, at the same address.
 printQ: ld a,(hl)
         or a
@@ -918,7 +918,7 @@ printQ: ld a,(hl)
         inc hl
         jr printQ
 
-; The low four bits of A, each made two (a pixel of colour 3 or 0).
+; The low four bits of A, each made two (a pixel of color 3 or 0).
 expand: and 15
         push hl
         ld hl,expTbl
@@ -1030,7 +1030,7 @@ c = c + 1
         EDUP
 
 quadCols:    db 03h, 1Ch, 0E0h, 0FFh    ; GGGRRRBB: blue, red, green, white
-quadDefault: db 00h, 0FFh, 0E0h, 0FCh   ; the card's start-up colours
+quadDefault: db 00h, 0FFh, 0E0h, 0FCh   ; the card's start-up colors
 
 palette:                        ; ULAplus: 4 CLUTs of 8 inks then 8 papers, GGGRRRBB.
                                 ; Entry 0 (white) and 8 (black) carry the text.
@@ -1048,13 +1048,13 @@ t1f:    db "PICOVIDEOHDMI MODE DEMO",0
 tNext:  db "PRESS A KEY FOR THE NEXT MODE  ",0
 t2a:    db "2/9 MODE 1: DF2, AT 6000h      ",0
 t2b:    db "THE BASIC SCREEN IS STILL IN DF1",0
-t3a:    db "3/9 MODE 2: COLOUR PER LINE    ",0
-t5a:    db "5/9 MODE 7: 64 COLUMNS, A COLOUR FOR EVERY CELL (DF1 AND DF2)   ",0
-t6a:    db "6/9 MODE 3: QUAD COLOUR",0
+t3a:    db "3/9 MODE 2: COLOR PER LINE     ",0
+t5a:    db "5/9 MODE 7: 64 COLUMNS, A COLOR FOR EVERY CELL (DF1 AND DF2)    ",0
+t6a:    db "6/9 MODE 3: QUAD COLOR",0
 t6b:    db "PRESS A KEY FOR THE NEXT MODE",0
-t7a:    db "7/9 MODE 5: 80 COLUMNS BY 24 ROWS, A COLOUR FOR EVERY CHARACTER",0
+t7a:    db "7/9 MODE 5: 80 COLUMNS BY 24 ROWS, A COLOR FOR EVERY CHARACTER",0
 t7b:    db "PRESS A KEY FOR THE NEXT MODE",0
-t8a:    db "8/9 ULAPLUS: ALL 64 COLOURS    ",0
+t8a:    db "8/9 ULAPLUS: ALL 64 COLORS     ",0
 t8b:    db "PAPERS     INKS    4 CLUTS",0
 
 lines64:                        ; row, text; 0FFh ends
@@ -1065,7 +1065,7 @@ lines64:                        ; row, text; 0FFh ends
         db 5, "steps through all eight, every half second.",0
         db 7, "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789",0
         db 8, "!",34,"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~",0
-        db 10, "On the next screen the same text gets a colour for every cell,",0
+        db 10, "On the next screen the same text gets a color for every cell,",0
         db 11, "from DF1's and DF2's attributes: mode 7, a PicoVideo addition.",0
         db 23, "PRESS A KEY FOR THE NEXT MODE                                   ",0
         db 0FFh

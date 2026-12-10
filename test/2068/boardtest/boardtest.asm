@@ -558,7 +558,7 @@ sMode9:
         jr      c,.flip
         ret
 
-; Page 0, through the memory window: all 256 colours in a 16 x 16 grid, blocks
+; Page 0, through the memory window: all 256 colors in a 16 x 16 grid, blocks
 ; 32 pixels by 12 lines. The window at 0000h catches writes to the 2068's ROM,
 ; which ignores them. Each 16K part is 32 lines: register 52h moves on a part.
 drawGrid:
@@ -579,7 +579,7 @@ drawGrid:
         call    pvWrite
         pop     bc
         ld      hl,0
-.same:  ld      a,c             ; the row's first colour: line / 12 * 16
+.same:  ld      a,c             ; the row's first color: line / 12 * 16
         ld      d,-1
 .div:   inc     d
         sub     12
@@ -1450,7 +1450,7 @@ stripeEnd   dw  0
 
 ; the mode 9 card's text: row, column, attribute, text
 m9Text  db  1,13,$4F,"MODE 9",0
-        db  2,4,$4F,"512 x 192 in 256 colours",0
+        db  2,4,$4F,"512 x 192 in 256 colors",0
         db  6,1,$47,"Two 96K pages inside the Pico",0
         db  8,1,$45,"Page 0 is being drawn now,",0
         db  9,1,$45,"through the memory window: as",0

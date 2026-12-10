@@ -7,13 +7,13 @@
 // Line renderers for 640 x 240 in RGB565, two pixels a word (the first pixel in the low
 // half). A line is 320 words. HSTX expands each pixel to TMDS.
 //
-// Colours start as 3-bit levels (2 bits for standard blue), as the 2068, ULAplus and
+// Colors start as 3-bit levels (2 bits for standard blue), as the 2068, ULAplus and
 // PicoVideo define them, and become RGB565 in one place, px565(), with each level a
 // fraction of full brightness (level / 7, or / 3).
 //
-// Each attribute byte's colours are worked out once, into two tables, whenever the
+// Each attribute byte's colors are worked out once, into two tables, whenever the
 // palette changes:
-//   attrPaper[f][a]  paper colour in both halves (f = flash phase: ink and paper swap)
+//   attrPaper[f][a]  paper color in both halves (f = flash phase: ink and paper swap)
 //   attrDiff[a]      (ink ^ paper) in both halves
 // and a pixel pair is paper ^ (diff & mask), where mask has 0xffff for each ink pixel.
 
@@ -29,12 +29,12 @@ extern unsigned char speccyBlack, biColor[4];
 
 volatile bool gPaletteDirty = true;
 
-// Standard colours: each channel off, at the normal level or full (BRIGHT). Index:
+// Standard colors: each channel off, at the normal level or full (BRIGHT). Index:
 // bright << 3 | G R B, as the attribute. Bright black is black. The normal level is a
-// setting, gNormal (register 55h): how bright a normal colour is, out of 255 for BRIGHT,
+// setting, gNormal (register 55h): how bright a normal color is, out of 255 for BRIGHT,
 // before gamma.
 
-// ULA Plus colours, 9 bits: GGGRRRBBB. The standard ULA Plus palette has only two blue
+// ULA Plus colors, 9 bits: GGGRRRBBB. The standard ULA Plus palette has only two blue
 // bits (GGGRRRBB); writeUlaColor() extends the blue as before.
 static uint16_t ulaDefault[64];   // the palette at start-up, for ulaPaletteReset()
 static uint16_t __not_in_flash("tables") ulaColors[64] = {
@@ -62,7 +62,7 @@ uint16_t __not_in_flash_func(readUlaColor)(uint8_t colorAdr) {
 }
 
 // Back to the start-up palette, as a ULAplus loses its palette at power-off.
-// The same for PicoVideo's settings: the font, mode 3's colours and Speccy Black.
+// The same for PicoVideo's settings: the font, mode 3's colors and Speccy Black.
 extern unsigned char vgaFont[2048];
 static uint8_t fontDefault[2048], biColorDefault[4], speccyBlackDefault;
 
@@ -81,7 +81,7 @@ void ulaPaletteReset(void) {
     gPaletteDirty = true;
 }
 
-// 8-bit levels to RGB565. The one place output colours are made.
+// 8-bit levels to RGB565. The one place output colors are made.
 static inline uint16_t px565(unsigned r8, unsigned g8, unsigned b8) {
     return (uint16_t)((r8 >> 3) << 11 | (g8 >> 2) << 5 | (b8 >> 3));
 }
@@ -99,7 +99,7 @@ static uint8_t normalApplied, normal8;   // normal8: gNormal after gamma
 
 static inline unsigned lv3(unsigned v) { return level3[v & 7]; }
 
-// A standard colour, index bright << 3 | G R B.
+// A standard color, index bright << 3 | G R B.
 static inline uint16_t stdColor(unsigned c) {
     unsigned on = (c & 8) ? 255u : normal8;
     return px565(c & 2 ? on : 0, c & 4 ? on : 0, c & 1 ? on : 0);
@@ -130,7 +130,7 @@ bool vidGammaApply(void) {
     return true;
 }
 
-// RRRGGGBB (our standard colours) and GGGRRRBB (ULAplus, PicoVideo, mode 9) to RGB565.
+// RRRGGGBB (our standard colors) and GGGRRRBB (ULAplus, PicoVideo, mode 9) to RGB565.
 static inline uint16_t rgb332To565(uint8_t c) {
     return px565(lv3(c >> 5), lv3((c >> 2) & 7), lv2(c & 3));
 }
@@ -142,7 +142,7 @@ static inline uint16_t grb332To565(uint8_t c) {
 static uint32_t __not_in_flash("tables") attrPaper[2][256];
 static uint32_t __not_in_flash("tables") attrDiff[256];
 static const uint32_t *gPaper = attrPaper[0];   // this frame's flash phase
-static uint32_t stdBorder[8];                   // the standard colours, both halves
+static uint32_t stdBorder[8];                   // the standard colors, both halves
 
 // Ink-pixel masks for a pair of pixels: two bits, MSB first, first pixel in the low
 // half. (The 32-column modes double each bit, so they use -(bit) for both pixels.)
@@ -171,7 +171,7 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
             unsigned bright = (a & 0x40) ? 8 : 0;
             ink = stdColor(bright | (a & 7));
             paper = stdColor(bright | ((a >> 3) & 7));
-            // PicoVideo register 42h = 0: bright black is dark grey, not black.
+            // PicoVideo register 42h = 0: bright black is dark gray, not black.
             if (!speccyBlack && bright) {
                 if ((a & 7) == 0) ink = rgb332To565(0x25);
                 if ((a & 0x38) == 0) paper = rgb332To565(0x25);
@@ -180,7 +180,7 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
         }
         uint32_t p = paper * 0x00010001u, i = ink * 0x00010001u;
         attrPaper[0][a] = p;
-        attrPaper[1][a] = flash ? i : p;     // inverting the bitmap = swapping the colours
+        attrPaper[1][a] = flash ? i : p;     // inverting the bitmap = swapping the colors
         attrDiff[a] = p ^ i;
     }
     for (unsigned c = 0; c < 8; c++)
@@ -204,8 +204,8 @@ void __not_in_flash_func(vidFrameStart)(void) {
     hiShown = gHi8Show & 1;   // a page change shows from a whole frame on: no tearing
 }
 
-// Mode 9 keeps the standard border colour: it needs 40h non-zero, which also turns the
-// ULAplus palette on, and the border shouldn't change colour because of that.
+// Mode 9 keeps the standard border color: it needs 40h non-zero, which also turns the
+// ULAplus palette on, and the border shouldn't change color because of that.
 static inline uint32_t borderWord(void) {
     if (gVidMode == VID_HIRES8)
         return stdBorder[(gBorderColor >> 3) & 7];
@@ -255,16 +255,16 @@ void __not_in_flash_func(vid32Df2)(uint16_t y_240, uint32_t *buf) {
     vid32(&gDfRam[makeTsBMapAdr(y_240) + 8192], &gDfRam[makeTsAttrAdr(y_240) + 8192], 1, buf);
 }
 
-// Mode 2, hi-colour: DF1 bitmap, with an attribute byte for every bitmap byte at the
+// Mode 2, hi-color: DF1 bitmap, with an attribute byte for every bitmap byte at the
 // same place in DF2 (8 x 1 attributes).
 void __not_in_flash_func(vid32HiRes)(uint16_t y_240, uint32_t *buf) {
     unsigned bmapAdr = makeTsBMapAdr(y_240);
     vid32(&gDfRam[bmapAdr], &gDfRam[bmapAdr + 8192], 1, buf);
 }
 
-// Mode 3, quad colour (PicoVideo): DF1 and DF2 read in plain linear order, 32 bytes a
+// Mode 3, quad color (PicoVideo): DF1 and DF2 read in plain linear order, 32 bytes a
 // line each, two bits a pixel. Each DF1 byte gives four pixels, then the DF2 byte at the
-// same place four more; biColor[] (register 47h) holds the four colours.
+// same place four more; biColor[] (register 47h) holds the four colors.
 void __not_in_flash_func(vidQuad)(uint16_t y_240, uint32_t *buf) {
     unsigned line = y_240 - LINE_OFFSET;
     const uint8_t *p1 = &gDfRam[line * 32], *p2 = p1 + 8192;

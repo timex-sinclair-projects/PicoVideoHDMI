@@ -32,18 +32,18 @@ own 80-column font, read from `tsVidHdmiAudio/globals.c`. Working files go in
 
 | Time | Scene | What to see on HDMI |
 | --- | --- | --- |
-| 0:00 | Opening | Mode 3, quad colour, with its four colours cycling |
+| 0:00 | Opening | Mode 3, quad color, with its four colors cycling |
 | 0:16 | Intro | The version the card reports in `$7F`: 4.6 |
-| 0:38 | Photo colors | The 8 colours, normal and BRIGHT |
-| 0:58 | Speccy Black | `$42` off and on: the box goes grey, then black |
-| 1:16 | Border | All 8 colours, then stripes, and FLASH |
+| 0:38 | Photo colors | The 8 colors, normal and BRIGHT |
+| 0:58 | Speccy Black | `$42` off and on: the box goes gray, then black |
+| 1:16 | Border | All 8 colors, then stripes, and FLASH |
 | 1:36 | Mode 1 | DF2 and DF1 swapped with port FFh |
-| 1:52 | Mode 2 | Hi-colour |
+| 1:52 | Mode 2 | Hi-color |
 | 2:12 | Mode 6 | 64 columns, the ink stepping through the eight |
 | 2:28 | Mode 7 | 64 columns with attributes |
-| 2:46 | Mode 5 | 80 × 24 text, a colour for every character |
+| 2:46 | Mode 5 | 80 × 24 text, a color for every character |
 | 3:08 | Font | The 80-column font reloaded through `$44`–`$46`: bold, flipped, slanted, plain |
-| 3:26 | Quad | Mode 3 picture, through four sets of colours |
+| 3:26 | Quad | Mode 3 picture, through four sets of colors |
 | 3:48 | ULAplus | 64 entries loaded, then turning; the border follows entry 12 |
 | 4:20 | Mirror | `$43`: 64 columns drawn line by line through DF1's addresses |
 | 4:38 | Pinned | `$41` = 5 holds mode 5 while port FFh changes; then an amber palette |
@@ -56,7 +56,7 @@ own 80-column font, read from `tsVidHdmiAudio/globals.c`. Working files go in
 memory window: `$53` = 00h, and `$52` stepping from 1 to 6 as the program writes
 the whole page to the ROM at 0000h. Then, with a blue border:
 
-1. Page 0: all 256 colours in a 16 × 16 grid, black at the top left, white at
+1. Page 0: all 256 colors in a 16 × 16 grid, black at the top left, white at
    the bottom right.
 2. Page 1, drawn through port E0h while page 0 is on show: diagonal bands in a
    white frame. On the top line, pixels 0–7 are red and 8–15 green, and the
@@ -79,7 +79,7 @@ Each is read back from the card through `FF3Bh` as it runs.
 | ULAplus switch | `$40` reads back |
 | Mode pin | `$41` reads back |
 | Mirror switch | `$43` reads back |
-| Quad color | a quad colour, written and read through the index |
+| Quad color | a quad color, written and read through the index |
 | Font memory | a font byte, written and read through the index |
 | Video memory | a byte written to 57FFh reads back from the screen copy (`$48`) |
 | Mirrored write | with `$43` on, a write to 57FFh reaches 77FFh in the copy, not 57FFh |
@@ -106,7 +106,7 @@ Each is read back from the card through `FF3Bh` as it runs.
 - **The mirror buffer is at E500h,** not E400h, as the code is longer. It ends
   at FD00h, 240 bytes below the stack. The build checks both.
 - The text says HDMI, RP2350 and "the card" where it said VGA and PicoVideo, the
-  colour screen names registers `$54` and `$55`, and the sound scene says the
+  color screen names registers `$54` and `$55`, and the sound scene says the
   card plays the AY.
 
 ## Not covered
