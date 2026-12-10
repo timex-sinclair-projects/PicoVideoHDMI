@@ -24,6 +24,8 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
 - ULAplus: 16 palette entries set from BASIC, including the border
 - beeper sound over HDMI: key clicks, `BEEP`, and a scale of `BEEP`s
 - AY sound over HDMI, from BASIC's `SOUND`: tones, noise and envelopes
+- HDMI following the 2068's power (10 December): no signal while the 2068 is off, the
+  picture back when it's switched on, and reflashing over USB with the 2068 on and off
 
 **On USB alone, with the sketch's test screens:**
 - every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
@@ -103,6 +105,13 @@ position *n* + 3, and the key slots line up at 2068 position 6.
   DZIN and DZOUT.
 - **USB can stay connected:** bus power and USB power are joined through diodes.
 - **The card only listens:** it never drives a bus pin.
+- **HDMI follows the 2068's power.** With USB connected the card stays up when the 2068
+  is off, so it watches the Z80 clock instead (GPIO 40, sampled 256 times every 50 ms).
+  After 200 ms without a clock it turns the HDMI pins off, so the TV reports no signal,
+  and resets the screen copy, the palette and the registers to how a 2068 starts. After
+  200 ms of clock it turns them back on. Key `v` keeps HDMI on regardless.
+- **After the card restarts with the 2068 running** (a reflash, say), it shows mode 0
+  until the 2068 next writes port FFh, as it can't read back what was set before.
 
 ## How it works
 
@@ -243,6 +252,7 @@ upload) writes the new firmware.
 | p | audio packing: 1 or 4 samples a packet at least |
 | b | the last 32 I/O writes from the 2068 |
 | g | the bus pins' current levels |
+| v | HDMI always on, or following the 2068's power (the default) |
 
 The host tests, for the packet code and the AY:
 

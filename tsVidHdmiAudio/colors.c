@@ -1,3 +1,4 @@
+#include <string.h>
 #include <Arduino.h>
 #include <stdint.h>
 #include "vidDefs.h"
@@ -32,6 +33,7 @@ static const uint8_t stdRgb332[16] = {
 
 // ULA Plus colours, 9 bits: GGGRRRBBB. The standard ULA Plus palette has only two blue
 // bits (GGGRRRBB); writeUlaColor() extends the blue as before.
+static uint16_t ulaDefault[64];   // the palette at start-up, for ulaPaletteReset()
 static uint16_t __not_in_flash("tables") ulaColors[64] = {
     0x0000, 0x0008, 0x0010, 0x0018, 0x0020, 0x0029, 0x0031, 0x0039,
     0x0041, 0x0049, 0x0051, 0x0059, 0x0061, 0x0069, 0x0072, 0x007A,
@@ -54,6 +56,16 @@ uint16_t readUlaColor(uint8_t colorAdr) {
     if (colorAdr > 191)
         return ulaColors[colorAdr & 63];
     return ulaColors[colorAdr & 63] >> 1;
+}
+
+// Back to the start-up palette, as a ULAplus loses its palette at power-off.
+void ulaPaletteSave(void) {
+    memcpy(ulaDefault, ulaColors, sizeof ulaColors);
+}
+
+void ulaPaletteReset(void) {
+    memcpy(ulaColors, ulaDefault, sizeof ulaColors);
+    gPaletteDirty = true;
 }
 
 static uint32_t __not_in_flash("tables") attrPaper[2][256];

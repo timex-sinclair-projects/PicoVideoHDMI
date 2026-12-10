@@ -331,14 +331,86 @@ extern "C" void busMain(void);
 static void videoStart(void);
 static bool videoPoll(void);
 
+// ---- following the 2068's power
+// The card also runs from USB, so it stays up when the 2068 is switched off. Every
+// 50 ms, loop() checks the 2068's CPU clock: four checks in a row without it (200 ms)
+// and the HDMI pins are let go, so the display sees no signal and can go to standby.
+// Four with it and they're driven again. The video keeps running inside, so the
+// picture is back at once. Key v makes the output stay on, for testing without a 2068.
+extern "C" void busReset(void);
+extern "C" {
+extern unsigned char gDfRam[16384];
+extern unsigned char gTsRegFE, gTsRegFF, gTsRegF4, gUlaEna, gUlaVmode, gUlaAdrReg;
+extern unsigned char gBorderColor, gTsCol64Ink;
+}
+extern "C" void ulaPaletteSave(void);
+extern "C" void ulaPaletteReset(void);
+volatile bool gHostOn = false;       // the 2068's clock is running
+volatile bool gVideoAlwaysOn = false;
+static bool output_on = true;
+
+// About 4 us of samples: a dozen or more periods of the 3.5 MHz clock.
+static bool host_clock_running(void) {
+    const uint32_t bit = 1u << (40 - 32);
+    uint32_t first = sio_hw->gpio_hi_in & bit;
+    for (unsigned i = 0; i < 256; i++)
+        if ((sio_hw->gpio_hi_in & bit) != first)
+            return true;
+    return false;
+}
+
+static void hdmi_output(bool on) {
+    if (on == output_on)
+        return;
+    output_on = on;
+    for (uint pin = FIRST_HSTX_PIN; pin < FIRST_HSTX_PIN + 8; pin++)
+        gpio_set_function(pin, on ? GPIO_FUNC_HSTX : GPIO_FUNC_NULL);
+}
+
+static void host_power_poll(void) {
+    static uint32_t last_ms;
+    static unsigned run, stop;
+    uint32_t now = millis();
+    if (now - last_ms < 50)
+        return;
+    last_ms = now;
+    if (host_clock_running()) {
+        stop = 0;
+        if (run < 4 && ++run == 4)
+            gHostOn = true;
+    } else {
+        run = 0;
+        if (stop < 4 && ++stop == 4 && gHostOn) {
+            // Switched off: forget its screen and settings, as its own RAM and
+            // ULA do, so power-up starts clean.
+            gHostOn = false;
+            busReset();
+            memset(gDfRam, 0, sizeof gDfRam);
+            gTsRegFE = 7;
+            gTsRegFF = 0;
+            gTsRegF4 = 0;
+            gUlaEna = gUlaVmode = gUlaAdrReg = 0;
+            gUlaActive = false;
+            gVidMode = 0;
+            gBorderColor = 7 << 3;
+            gTsCol64Ink = 0;
+            ulaPaletteReset();
+        }
+    }
+    hdmi_output(gHostOn || gVideoAlwaysOn);
+}
+
 void setup() {
     clocks_start();
     clocks_ready = true;
     Serial.begin(115200);
+    ulaPaletteSave();
     videoStart();
+    hdmi_output(false);   // until the 2068's clock is seen
 }
 
 void loop() {
+    host_power_poll();
     testPoll();   // USB menu and status line. Video runs in the line interrupt.
 }
 

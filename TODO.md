@@ -1,10 +1,7 @@
 # To do
 
-## Waiting on the BOOTSEL switches
-- Flash the power-follow build (HDMI off when the 2068 is off). Check that the card still
-  answers over USB, and takes a 1200-baud reflash, with the 2068 on and off.
+## Next on the card
 - Run `test/2068/df2hicol` over HDMI.
-- Commit the power-follow changes once they work.
 
 ## Compatibility with PicoVideo
 Checked against PicoVideo 4.6 on 10 December 2026: see "Compatibility with PicoVideo"

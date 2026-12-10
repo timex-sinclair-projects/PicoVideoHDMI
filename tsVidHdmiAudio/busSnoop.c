@@ -69,6 +69,7 @@ volatile uint32_t gAyTime[AY_RING];
 volatile uint16_t gAyWrite[AY_RING];   // register << 8 | value
 volatile uint32_t gAyWr, gAyRd, gAyWrites;
 static uint8_t ayReg;
+#define BUS_CLK_PIN 40
 
 static inline __attribute__((always_inline)) void ayWrite(uint8_t data) {
     uint32_t w = gAyWr;
@@ -92,6 +93,17 @@ void busPinsSetup(void) {
         gpio_init(pins[i]);              // input, and clears the pad's isolation
         gpio_disable_pulls(pins[i]);     // no pull-up into a 5 V bus
     }
+    // CLK, watched by core 0 to tell whether the 2068 is on. The pull-down keeps it
+    // low, not floating, when the 2068 is off.
+    gpio_init(BUS_CLK_PIN);
+    gpio_pull_down(BUS_CLK_PIN);
+}
+
+// Called by core 0 once the 2068 has stopped, so its next power-up starts from the
+// state a reset gives. Core 1 is idle then, waiting for a write.
+void busReset(void) {
+    mbReg = mbOwn2 = mbOwn3 = 0;
+    ayReg = 0;
 }
 
 static inline __attribute__((always_inline)) uint32_t rbit(uint32_t x) {

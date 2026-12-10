@@ -167,6 +167,7 @@ static uint32_t lastBeep = 0, lastAy = 0;
         Serial.println("1-5. Jeff's test screens: DF1, DF2, 64 col, 64 col + attrs, 80 col text");
         Serial.println("h. hi-colour test   t/f. ULAplus on/off");
         Serial.println("a. audio: silence, 1 kHz tone, push ring, 2068 beeper and AY   p. 1 or 4 samples a packet");
+        Serial.println("v. HDMI always on, or following the 2068's power (the default)");
         Serial.println("b. last 32 I/O writes from the 2068   g. bus pin levels");
     }
 
@@ -180,6 +181,8 @@ static uint32_t lastBeep = 0, lastAy = 0;
         uint32_t w = gBusWrites, sw = gBusScreenWrites, io = gBusIoWrites;
         uint32_t be = gBeepEvents;
         uint32_t aw = gAyWrites;
+        Serial.printf("2068 %s, HDMI %s | ", gHostOn ? "on" : "off",
+                      gHostOn || gVideoAlwaysOn ? "on" : "off");
         Serial.printf("audio %d, beeper changes/s %lu, AY writes/s %lu | ", gAudioSource, be - lastBeep, aw - lastAy);
         lastBeep = be;
         lastAy = aw;
@@ -203,6 +206,10 @@ static uint32_t lastBeep = 0, lastAy = 0;
     case 'f': case 'F': gUlaActive = false; break;
     case 'a': case 'A': gAudioSource = (gAudioSource + 1) % 4; break;
     case 'p': case 'P': gAudioPack = gAudioPack == 1 ? 4 : 1; break;
+    case 'v': case 'V':
+        gVideoAlwaysOn = !gVideoAlwaysOn;
+        Serial.println(gVideoAlwaysOn ? "HDMI always on" : "HDMI follows the 2068's power");
+        break;
     case 'b': case 'B': {
         uint32_t n = gBusIoLogN, from = n > 32 ? n - 32 : 0;
         Serial.printf("%lu I/O writes since start; last %lu (port = data):\n", n, n - from);
