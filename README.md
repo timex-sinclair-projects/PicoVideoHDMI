@@ -7,7 +7,7 @@ screen, and sends 640 × 480 at 60 Hz over HDMI.
 
 It starts from Jeff's HDMI sketch for the same card. His version, as received, is the
 first commit. That version ran out of time per line once HDMI sound was added; this one
-draws every TS2068 mode, plays the beeper and AY, and uses under half of one core.
+draws every TS2068 mode, plays the beeper and AY, and uses about half of one core.
 
 > **Early work.** It has been tested on one card and one TS2068 (below). The 2068's
 > beeper and AY sound chip both play over HDMI.
@@ -150,7 +150,7 @@ position *n* + 3, and the key slots line up at 2068 position 6.
 | Core | Job |
 | --- | --- |
 | Core 1 | The bus, in `busSnoop.c`, with interrupts off so nothing can make it miss a write. It waits for each Z80 write and reads address and data straight off the GPIOs. |
-| Core 0 | Video and sound, run from the per-line DMA interrupt at top priority, plus USB. They take about 43% of the core with the beeper and AY on. |
+| Core 0 | Video and sound, run from the per-line DMA interrupt at top priority, plus USB. They take about 47–51% of the core with the beeper and AY on, depending on the mode. |
 
 **What core 1 acts on:**
 - memory writes to 4000h–7FFFh, which go into the screen copy unless port F4 or a
@@ -170,20 +170,23 @@ Port handling follows PicoVideo 4.6.
 - each line's blanking and data island (the HDMI packet), 8 lines ahead
 - the 240 picture lines, 24 lines ahead, each sent twice
 
-Pixels are RGB332, one byte each. Packets that never change are encoded once, and audio
+Pixels are RGB565, two bytes each. Packets that never change are encoded once, and audio
 packets are encoded with lookup tables.
 
 ## Results
 
 Measured at 252 MHz. Each rendered line has 63.5 µs, because it goes out twice.
 
-| Mode | Jeff's version: render a line, no sound | This version: with sound |
-| --- | --- | --- |
-| 32 columns | 17 µs | 5.0 µs |
-| 64 columns | 26 µs | 5.0 µs |
-| 64 columns, attributes | 27 µs | 5.7 µs |
-| 80 columns | 31 µs | 7.8 µs |
-| 80 columns, ULAplus | 37 µs | 7.8 µs |
+| Mode | Jeff's version: render a line, no sound | RGB332, with sound (9 Dec) | RGB565, with sound (10 Dec) |
+| --- | --- | --- | --- |
+| 32 columns | 17 µs | 5.0 µs | 10.2 µs |
+| 64 columns | 26 µs | 5.0 µs | 11.1 µs |
+| 64 columns, attributes | 27 µs | 5.7 µs | 11.5 µs |
+| 80 columns | 31 µs | 7.8 µs | 11.9 µs |
+| 80 columns, ULAplus | 37 µs | 7.8 µs | not measured |
+
+The RGB565 figures are the worst line in a second, from the status line, with the
+sketch's test screens. Core 0's load went from about 43% to 47–51% with the change.
 
 The HDMI work for each output line averages about 3.5 µs. Its worst case is 7 µs, and it
 is due 254 µs later. No line or packet went out late in any test. Optimizing at -Os (the
@@ -191,15 +194,19 @@ Arduino default) or at -O2 gives the same numbers.
 
 ## What changed from Jeff's version
 
-1. **RGB332 pixels, one byte each, instead of RGB888 at four bytes.** A line is 640 bytes,
-   not 2,560. ULAplus colours are 8-bit GGGRRRBB, so they map exactly. Jeff's 9-bit blue
-   extension is kept in `ulaColors` but drops its lowest bit on output.
+1. **RGB565 pixels, two bytes each, instead of RGB888 at four.** A line is 1,280 bytes,
+   not 2,560. (Until 10 December it was RGB332 at one byte, but that leaves the encoder
+   no levels between the 2068's: white only reached 224 of 255, and there was no room
+   for gamma.) Every colour starts as 3-bit levels (2-bit for standard blue), as the
+   2068, ULAplus and PicoVideo define them, and becomes RGB565 in one function,
+   `px565()`, each level a fraction of full brightness (level / 7, or / 3). Jeff's 9-bit
+   ULAplus blue is kept in `ulaColors`; its lowest bit, always 0, isn't used.
 2. **Colours are worked out once per attribute, not once per cell.** Two 256-entry tables
    hold, for each attribute byte:
-   - the paper colour in all four bytes of a word, one table per flash phase
+   - the paper colour in both halves of a word, one table per flash phase
    - ink XOR paper
 
-   Four pixels are `paper ^ (diff & mask[nibble])`. The tables are rebuilt only when the
+   Two pixels are `paper ^ (diff & mask[two bits])`. The tables are rebuilt only when the
    palette changes, which takes about 46 µs, once.
 3. **Cheap data islands:**
    - packets that never change are encoded once at start-up

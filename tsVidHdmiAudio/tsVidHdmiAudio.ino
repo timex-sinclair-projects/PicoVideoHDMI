@@ -44,7 +44,7 @@ static const bool   hstx_minus[8] = { true, false, true, false, true, false, tru
 // ---------------------------------------------------------------- picture
 // 240 = 6 x 40, so each TS line always lands in the same buffer: line y in y % 40.
 #define RING_LINES 40
-#define LINE_WORDS (H_ACTIVE / 4)
+#define LINE_WORDS (H_ACTIVE / 2)   // RGB565, two pixels a word
 #define RENDER_AHEAD 24
 static uint32_t line_ring[RING_LINES][LINE_WORDS];
 
@@ -275,15 +275,15 @@ static void hstx_start(void) {
     reset_block_num(RESET_HSTX);
     unreset_block_num_wait_blocking(RESET_HSTX);
 
-    // RGB332, four pixels a word, first pixel in the low byte: blue (2 bits) on lane 0,
-    // green (3) on lane 1, red (3) on lane 2.
+    // RGB565, two pixels a word, first pixel in the low half: blue (5 bits) on lane 0,
+    // green (6) on lane 1, red (5) on lane 2. Each lane's top bit is rotated to bit 7.
     hstx_ctrl_hw->expand_tmds =
-        2u << HSTX_CTRL_EXPAND_TMDS_L2_NBITS_LSB | 0u  << HSTX_CTRL_EXPAND_TMDS_L2_ROT_LSB |
-        2u << HSTX_CTRL_EXPAND_TMDS_L1_NBITS_LSB | 29u << HSTX_CTRL_EXPAND_TMDS_L1_ROT_LSB |
-        1u << HSTX_CTRL_EXPAND_TMDS_L0_NBITS_LSB | 26u << HSTX_CTRL_EXPAND_TMDS_L0_ROT_LSB;
+        4u << HSTX_CTRL_EXPAND_TMDS_L2_NBITS_LSB | 8u  << HSTX_CTRL_EXPAND_TMDS_L2_ROT_LSB |
+        5u << HSTX_CTRL_EXPAND_TMDS_L1_NBITS_LSB | 3u  << HSTX_CTRL_EXPAND_TMDS_L1_ROT_LSB |
+        4u << HSTX_CTRL_EXPAND_TMDS_L0_NBITS_LSB | 29u << HSTX_CTRL_EXPAND_TMDS_L0_ROT_LSB;
     hstx_ctrl_hw->expand_shift =
-        4u << HSTX_CTRL_EXPAND_SHIFT_ENC_N_SHIFTS_LSB |
-        8u << HSTX_CTRL_EXPAND_SHIFT_ENC_SHIFT_LSB |
+        2u << HSTX_CTRL_EXPAND_SHIFT_ENC_N_SHIFTS_LSB |
+        16u << HSTX_CTRL_EXPAND_SHIFT_ENC_SHIFT_LSB |
         1u << HSTX_CTRL_EXPAND_SHIFT_RAW_N_SHIFTS_LSB |
         0u << HSTX_CTRL_EXPAND_SHIFT_RAW_SHIFT_LSB;
 

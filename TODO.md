@@ -6,11 +6,9 @@ in the README. Everything there is done. Left:
 - Maybe the photo palette's normal colours (red and green 5 of 7).
 
 ## Gamma (and brightness)
-- The HDMI output is RGB332 today. HSTX turns each 3-bit (or 2-bit) value into fixed,
-  evenly spaced levels, so there is nothing in between to correct with.
-- To adjust gamma, send RGB565 (or RGB888) to HSTX and look every colour up in a table
-  built from the gamma setting. All colours already come from tables, so the drawing
-  code changes little. The line buffer doubles to 1280 bytes, and drawing a line costs
-  roughly twice as much, which is still small.
-- Then gamma, and perhaps brightness and contrast, become a register write and a table
-  rebuild. Keep the setting in flash so it survives power-off.
+- The output is RGB565 since 10 December, and every colour comes from 3-bit levels
+  through one function, `px565()` in `colors.c`: level / 7 of full brightness today.
+- Gamma: replace that straight line with a curve (and maybe a brightness or contrast
+  setting), set through a register, rebuild the tables, keep the setting in flash so it
+  survives power-off.
+- This also covers PicoVideo's photo-palette levels: they become a choice of curve.

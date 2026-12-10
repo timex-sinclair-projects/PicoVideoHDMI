@@ -3,16 +3,18 @@
 #include <stdint.h>
 #include "vidDefs.h"
 
-// Line renderers for 640 x 240 in RGB332, one byte a pixel, four pixels a word (the
-// first pixel in the low byte). A line is 160 words. HSTX expands each byte to TMDS.
+// Line renderers for 640 x 240 in RGB565, two pixels a word (the first pixel in the low
+// half). A line is 320 words. HSTX expands each pixel to TMDS.
 //
-// The costly part of the old renderer was per-cell colour work: a ULAplus/standard
-// branch, the flash test and up to six table lookups for every 8 pixels, then a 32-bit
-// store per pixel. Here each attribute byte's colours are worked out once, into two
-// tables, whenever the palette changes:
-//   attrPaper[f][a]  paper colour in all four bytes (f = flash phase: ink and paper swap)
-//   attrDiff[a]      (ink ^ paper) in all four bytes
-// and a pixel group is paper ^ (diff & mask), where mask has 0xff for each ink pixel.
+// Colours start as 3-bit levels (2 bits for standard blue), as the 2068, ULAplus and
+// PicoVideo define them, and become RGB565 in one place, px565(), with each level a
+// fraction of full brightness (level / 7, or / 3).
+//
+// Each attribute byte's colours are worked out once, into two tables, whenever the
+// palette changes:
+//   attrPaper[f][a]  paper colour in both halves (f = flash phase: ink and paper swap)
+//   attrDiff[a]      (ink ^ paper) in both halves
+// and a pixel pair is paper ^ (diff & mask), where mask has 0xffff for each ink pixel.
 
 extern unsigned char gDfRam[16384];
 extern bool gUlaActive;
@@ -26,8 +28,9 @@ extern unsigned char speccyBlack, biColor[4];
 
 volatile bool gPaletteDirty = true;
 
-// Standard colours as RGB332 (RRRGGGBB). Index: bright << 3 | G R B, as the attribute.
-// Normal is about half intensity (R, G 4/7; B 2/3), bright is full; bright black is black.
+// Standard colours as 3-bit levels packed RRRGGGBB (blue 2 bits). Index: bright << 3 |
+// G R B, as the attribute. Normal is about half (R, G 4/7; B 2/3), bright is full;
+// bright black is black.
 static const uint8_t stdRgb332[16] = {
     0x00, 0x02, 0x80, 0x82, 0x10, 0x12, 0x90, 0x92,
     0x00, 0x03, 0xe0, 0xe3, 0x1c, 0x1f, 0xfc, 0xff,
@@ -80,17 +83,31 @@ void ulaPaletteReset(void) {
     gPaletteDirty = true;
 }
 
+// 8-bit levels to RGB565. The one place output colours are made.
+static inline uint16_t px565(unsigned r8, unsigned g8, unsigned b8) {
+    return (uint16_t)((r8 >> 3) << 11 | (g8 >> 2) << 5 | (b8 >> 3));
+}
+
+static inline unsigned lv3(unsigned v) { return (v * 255u + 3u) / 7u; }   // 0-7 to 0-255
+static inline unsigned lv2(unsigned v) { return v * 85u; }                // 0-3 to 0-255
+
+// RRRGGGBB (our standard colours) and GGGRRRBB (ULAplus, PicoVideo, mode 9) to RGB565.
+static inline uint16_t rgb332To565(uint8_t c) {
+    return px565(lv3(c >> 5), lv3((c >> 2) & 7), lv2(c & 3));
+}
+
+static inline uint16_t grb332To565(uint8_t c) {
+    return px565(lv3((c >> 2) & 7), lv3(c >> 5), lv2(c & 3));
+}
+
 static uint32_t __not_in_flash("tables") attrPaper[2][256];
 static uint32_t __not_in_flash("tables") attrDiff[256];
 static const uint32_t *gPaper = attrPaper[0];   // this frame's flash phase
+static uint32_t stdBorder[8];                   // the standard colours, both halves
 
-// Ink-pixel masks. mask4: a nibble, MSB first, to 4 pixels. mask2x: two bits, MSB
-// first, to 4 pixels with each bit doubled (the 32-column modes).
-static const uint32_t __not_in_flash("masks") mask4[16] = {
-    0x00000000, 0xff000000, 0x00ff0000, 0xffff0000, 0x0000ff00, 0xff00ff00, 0x00ffff00, 0xffffff00,
-    0x000000ff, 0xff0000ff, 0x00ff00ff, 0xffff00ff, 0x0000ffff, 0xff00ffff, 0x00ffffff, 0xffffffff,
-};
-static const uint32_t __not_in_flash("masks") mask2x[4] = {
+// Ink-pixel masks for a pair of pixels: two bits, MSB first, first pixel in the low
+// half. (The 32-column modes double each bit, so they use -(bit) for both pixels.)
+static const uint32_t __not_in_flash("masks") mask2[4] = {
     0x00000000, 0xffff0000, 0x0000ffff, 0xffffffff,
 };
 
@@ -98,52 +115,41 @@ static const uint32_t __not_in_flash("masks") mask2x[4] = {
 uint8_t gHi8[2][HI8_PAGE] __attribute__((aligned(4)));
 extern volatile uint8_t gHi8Show;
 static uint8_t hiShown;
-static uint8_t __not_in_flash("tables") grb2rgb[256];   // GGGRRRBB to RRRGGGBB
+static uint16_t __not_in_flash("tables") grb565[256];   // GGGRRRBB to RGB565
 
-// Mode 3: two bits a pixel, each pixel doubled, so a nibble is four output bytes.
-static uint32_t __not_in_flash("tables") quadWord[16];
-
-// PicoVideo's colour bytes are GGGRRRBB; ours are RRRGGGBB.
-static inline uint8_t grbToRgb332(uint8_t c) {
-    return (uint8_t)(((c >> 2) & 7) << 5 | (c >> 5) << 2 | (c & 3));
-}
-
-static inline uint8_t ulaRgb332(uint16_t c) {
-    // GGGRRRBBB to RRRGGGBB
-    return (uint8_t)(((c >> 3) & 7) << 5 | ((c >> 6) & 7) << 2 | ((c & 7) >> 1));
-}
+// Mode 3: two bits a pixel, each pixel doubled, so a pixel is one word.
+static uint32_t __not_in_flash("tables") quadWord[4];
 
 static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
     for (unsigned a = 0; a < 256; a++) {
-        uint8_t ink, paper;
+        uint16_t ink, paper;
         bool flash = false;
         if (ula) {
             unsigned clut = (a >> 6) << 4;   // CLUT 0..3, 16 entries each
-            ink = ulaRgb332(ulaColors[clut | (a & 7)]);
-            paper = ulaRgb332(ulaColors[clut | 8 | ((a >> 3) & 7)]);
+            ink = grb332To565((uint8_t)(ulaColors[clut | (a & 7)] >> 1));
+            paper = grb332To565((uint8_t)(ulaColors[clut | 8 | ((a >> 3) & 7)] >> 1));
         } else {
             unsigned bright = (a & 0x40) ? 8 : 0;
-            ink = stdRgb332[bright | (a & 7)];
-            paper = stdRgb332[bright | ((a >> 3) & 7)];
+            ink = rgb332To565(stdRgb332[bright | (a & 7)]);
+            paper = rgb332To565(stdRgb332[bright | ((a >> 3) & 7)]);
             // PicoVideo register 42h = 0: bright black is dark grey, not black.
             if (!speccyBlack && bright) {
-                if ((a & 7) == 0) ink = 0x25;
-                if ((a & 0x38) == 0) paper = 0x25;
+                if ((a & 7) == 0) ink = rgb332To565(0x25);
+                if ((a & 0x38) == 0) paper = rgb332To565(0x25);
             }
             flash = a & 0x80;
         }
-        uint32_t p = paper * 0x01010101u, i = ink * 0x01010101u;
+        uint32_t p = paper * 0x00010001u, i = ink * 0x00010001u;
         attrPaper[0][a] = p;
         attrPaper[1][a] = flash ? i : p;     // inverting the bitmap = swapping the colours
         attrDiff[a] = p ^ i;
     }
+    for (unsigned c = 0; c < 8; c++)
+        stdBorder[c] = rgb332To565(stdRgb332[c]) * 0x00010001u;
     for (unsigned c = 0; c < 256; c++)
-        grb2rgb[c] = grbToRgb332((uint8_t)c);
-    uint32_t q[4];
+        grb565[c] = grb332To565((uint8_t)c);
     for (unsigned k = 0; k < 4; k++)
-        q[k] = grbToRgb332(biColor[k]);
-    for (unsigned n = 0; n < 16; n++)
-        quadWord[n] = q[n >> 2] * 0x0101u | q[n & 3] * 0x01010000u;
+        quadWord[k] = grb332To565(biColor[k]) * 0x00010001u;
 }
 
 // Once a frame, before line 0.
@@ -163,7 +169,7 @@ void __not_in_flash_func(vidFrameStart)(void) {
 // ULAplus palette on, and the border shouldn't change colour because of that.
 static inline uint32_t borderWord(void) {
     if (gVidMode == VID_HIRES8)
-        return stdRgb332[(gBorderColor >> 3) & 7] * 0x01010101u;
+        return stdBorder[(gBorderColor >> 3) & 7];
     return attrPaper[0][gBorderColor];
 }
 
@@ -173,26 +179,33 @@ static inline __attribute__((always_inline)) uint32_t *fill(uint32_t *buf, uint3
     return buf + n;
 }
 
+#define H_ACTIVE_WORDS 320  // 640 pixels, two a word
+#define BORDER_WORDS 32     // 64 pixels either side of a 512-pixel picture
+
 void __not_in_flash_func(vidDoTopBottBorder)(uint32_t *buf) {
-    fill(buf, borderWord(), 160);
+    fill(buf, borderWord(), H_ACTIVE_WORDS);
 }
 
-// 32 columns: 64-pixel border, 32 cells of 16 pixels (each bitmap bit doubled), border.
+// 32 columns: border, 32 cells of 16 pixels (each bitmap bit doubled), border.
 static inline __attribute__((always_inline)) void vid32(const uint8_t *bm, const uint8_t *at,
                                                         unsigned atStep, uint32_t *buf) {
     const uint32_t *paperT = gPaper, *diffT = attrDiff;
     uint32_t border = borderWord();
-    buf = fill(buf, border, 16);
+    buf = fill(buf, border, BORDER_WORDS);
     for (unsigned i = 0; i < 32; i++) {
         unsigned a = at[i * atStep], b = bm[i];
         uint32_t p = paperT[a], d = diffT[a];
-        buf[0] = p ^ (d & mask2x[b >> 6]);
-        buf[1] = p ^ (d & mask2x[(b >> 4) & 3]);
-        buf[2] = p ^ (d & mask2x[(b >> 2) & 3]);
-        buf[3] = p ^ (d & mask2x[b & 3]);
-        buf += 4;
+        buf[0] = p ^ (d & -(b >> 7));
+        buf[1] = p ^ (d & -((b >> 6) & 1));
+        buf[2] = p ^ (d & -((b >> 5) & 1));
+        buf[3] = p ^ (d & -((b >> 4) & 1));
+        buf[4] = p ^ (d & -((b >> 3) & 1));
+        buf[5] = p ^ (d & -((b >> 2) & 1));
+        buf[6] = p ^ (d & -((b >> 1) & 1));
+        buf[7] = p ^ (d & -(b & 1));
+        buf += 8;
     }
-    fill(buf, border, 16);
+    fill(buf, border, BORDER_WORDS);
 }
 
 void __not_in_flash_func(vid32Df1)(uint16_t y_240, uint32_t *buf) {
@@ -216,37 +229,52 @@ void __not_in_flash_func(vid32HiRes)(uint16_t y_240, uint32_t *buf) {
 void __not_in_flash_func(vidQuad)(uint16_t y_240, uint32_t *buf) {
     unsigned line = y_240 - LINE_OFFSET;
     const uint8_t *p1 = &gDfRam[line * 32], *p2 = p1 + 8192;
+    const uint32_t *q = quadWord;
     uint32_t border = borderWord();
-    buf = fill(buf, border, 16);
+    buf = fill(buf, border, BORDER_WORDS);
     for (unsigned i = 0; i < 32; i++) {
         unsigned b = p1[i];
-        buf[0] = quadWord[b >> 4];
-        buf[1] = quadWord[b & 15];
+        buf[0] = q[b >> 6];
+        buf[1] = q[(b >> 4) & 3];
+        buf[2] = q[(b >> 2) & 3];
+        buf[3] = q[b & 3];
         b = p2[i];
-        buf[2] = quadWord[b >> 4];
-        buf[3] = quadWord[b & 15];
-        buf += 4;
+        buf[4] = q[b >> 6];
+        buf[5] = q[(b >> 4) & 3];
+        buf[6] = q[(b >> 2) & 3];
+        buf[7] = q[b & 3];
+        buf += 8;
     }
-    fill(buf, border, 16);
+    fill(buf, border, BORDER_WORDS);
 }
 
 // Mode 9: 512 pixels a line straight from the page, a byte a pixel, border either side.
 void __not_in_flash_func(vidHi8)(uint16_t y_240, uint32_t *buf) {
     const uint32_t *src = (const uint32_t *)&gHi8[hiShown][(y_240 - LINE_OFFSET) * 512u];
-    const uint8_t *t = grb2rgb;
+    const uint16_t *t = grb565;
     uint32_t border = borderWord();
-    buf = fill(buf, border, 16);
+    buf = fill(buf, border, BORDER_WORDS);
     for (unsigned i = 0; i < 128; i++) {
         uint32_t v = src[i];
-        buf[i] = t[v & 0xff] | t[(v >> 8) & 0xff] << 8 | t[(v >> 16) & 0xff] << 16 |
-                 (uint32_t)t[v >> 24] << 24;
+        buf[0] = t[v & 0xff] | (uint32_t)t[(v >> 8) & 0xff] << 16;
+        buf[1] = t[(v >> 16) & 0xff] | (uint32_t)t[v >> 24] << 16;
+        buf += 2;
     }
-    fill(buf + 128, border, 16);
+    fill(buf, border, BORDER_WORDS);
 }
 
 // 64 columns: border, then DF1 and DF2 bytes alternately, 8 pixels each, border.
 // attr: one attribute for the whole screen (vid64), or per cell from each file's
 // attributes (vid64A).
+static inline __attribute__((always_inline)) uint32_t *byte8(uint32_t *buf, unsigned b,
+                                                             uint32_t p, uint32_t d) {
+    buf[0] = p ^ (d & mask2[b >> 6]);
+    buf[1] = p ^ (d & mask2[(b >> 4) & 3]);
+    buf[2] = p ^ (d & mask2[(b >> 2) & 3]);
+    buf[3] = p ^ (d & mask2[b & 3]);
+    return buf + 4;
+}
+
 static inline __attribute__((always_inline)) void vid64common(uint16_t y_240, uint32_t *buf,
                                                               bool perCell) {
     const uint8_t *bm1 = &gDfRam[makeTsBMapAdr(y_240)], *bm2 = bm1 + 8192;
@@ -254,19 +282,14 @@ static inline __attribute__((always_inline)) void vid64common(uint16_t y_240, ui
     const uint32_t *paperT = gPaper, *diffT = attrDiff;
     uint32_t p = paperT[gTsCol64Ink], d = diffT[gTsCol64Ink];
     uint32_t border = borderWord();
-    buf = fill(buf, border, 16);
+    buf = fill(buf, border, BORDER_WORDS);
     for (unsigned i = 0; i < 32; i++) {
-        unsigned b = bm1[i];
         if (perCell) { p = paperT[at1[i]]; d = diffT[at1[i]]; }
-        buf[0] = p ^ (d & mask4[b >> 4]);
-        buf[1] = p ^ (d & mask4[b & 15]);
-        b = bm2[i];
+        buf = byte8(buf, bm1[i], p, d);
         if (perCell) { p = paperT[at2[i]]; d = diffT[at2[i]]; }
-        buf[2] = p ^ (d & mask4[b >> 4]);
-        buf[3] = p ^ (d & mask4[b & 15]);
-        buf += 4;
+        buf = byte8(buf, bm2[i], p, d);
     }
-    fill(buf, border, 16);
+    fill(buf, border, BORDER_WORDS);
 }
 
 void __not_in_flash_func(vid64)(uint16_t y_240, uint32_t *buf) {
@@ -284,10 +307,7 @@ void __not_in_flash_func(vid80C)(uint16_t y_240, uint32_t *buf) {
     const uint8_t *font = &vgaFont[scan];
     const uint32_t *paperT = gPaper, *diffT = attrDiff;
     for (unsigned i = 0; i < 80; i++) {
-        unsigned b = font[ch[i] << 3], a = at[i];
-        uint32_t p = paperT[a], d = diffT[a];
-        buf[0] = p ^ (d & mask4[b >> 4]);
-        buf[1] = p ^ (d & mask4[b & 15]);
-        buf += 2;
+        unsigned a = at[i];
+        buf = byte8(buf, font[ch[i] << 3], paperT[a], diffT[a]);
     }
 }
