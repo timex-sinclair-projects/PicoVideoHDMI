@@ -28,6 +28,9 @@ On 9 December 2026, with an OpenSpand card (RP2350B) and an HDMI TV:
   picture back when it's switched on, and reflashing over USB with the 2068 on and off
 - DF2 and hi-colour, driven by the 2068 (10 December), with `test/2068/df2hicol`: the
   same three screens over HDMI as on the 2068's own display
+- mode 9, 512 × 192 in 256 colours (10 December), with `test/2068/hi8test`: a page
+  written through the memory window at 0000h, a page written through port E0h while
+  the other is shown, and the two swapped every half second without tearing
 
 **On USB alone, with the sketch's test screens:**
 - every mode: DF1, DF2, hi-colour, 64 columns, 64 columns with attributes, 80-column text
@@ -90,10 +93,34 @@ Nothing on the list from PicoVideo 4.6 is missing now.
 **Different, but no program should notice:**
 - Normal (not BRIGHT) colours: here red and green are at level 4 of 7 and blue 2 of 3.
   PicoVideo's photo palette uses red and green 5 of 7.
-- Mode 9 (`VID_HIRES8`) and ports E0h–E2h: PicoVideo stores bytes written there in
-  mode 9, but has no renderer for it, so it shows DF1, as the sketch does.
+- Mode 9 (`VID_HIRES8`) and ports E0h–E2h: PicoVideo reserves them for an 8-bit mode
+  it never finished (it stores the bytes but shows DF1). Here they are the 512 × 192
+  mode below, so nothing written for PicoVideo can depend on them.
 - Port 20h writes: PicoVideo keeps the byte and sets a status bit, but nothing else
   uses it.
+
+## Mode 9: 512 × 192 in 256 colours, two pages
+
+A mode of this card's own, on the mode number and ports PicoVideo reserved for it.
+512 × 192 pixels, a byte a pixel, in two pages of 96 KB, so a program can draw one while
+the other is shown.
+
+| What | How |
+| --- | --- |
+| Turn it on | register `$41` = 9 while `$40` is non-zero (`OUT 48955,65: OUT 65339,9`, then `OUT 48955,64: OUT 65339,1`). `$41` = 0 goes back. |
+| Pixels | GGGRRRBB, the colour byte ULAplus and PicoVideo use. Line *y* starts at *y* × 512, top line first. |
+| Page shown | `$50`, 0 or 1. A change shows from the next whole frame, so there's no tearing. |
+| Page written | `$51`, 0 or 1, for both routes below. |
+| Through a port | set the address with `OUT E1h` (bits 0–7), `E2h` (8–15) and `E3h` (16–17), then `OUT E0h` each byte. The address moves on after each, and wraps at 96 KB. With OTIR a full page takes about 0.6 s. |
+| Through memory | `$52` = *n* (1–6) and every memory write to the 16 KB that starts at `$53` (00h, 80h or C0h) also goes to part *n* − 1 of the page: lines 32(*n* − 1) to 32*n* − 1. `$52` = 0 turns it off. |
+| Border | the normal BORDER colour, all round. |
+
+The window at 0000h (the default) catches writes to the 2068's ROM, which ignores them,
+so a program can fill the page with LDIR or PUSH without giving up any RAM. Writes are
+picked up only while that memory is the 2068's own, not paged to the dock, EXROM or a
+Megabank bank. `$50`–`$53` read back through `FF3Bh`. The pages take 192 KB of the card's
+RAM, and go back to black when the 2068 is switched off. `test/2068/hi8test.asm` shows
+both routes.
 
 ## Connecting it to a TS2068
 

@@ -251,6 +251,7 @@ static void __not_in_flash_func(render_scanline)(uint16_t y_240, uint32_t *buf) 
     case VID_64:    vid64(y_240, buf); break;
     case VID_64A:   vid64A(y_240, buf); break;
     case VID_QCOLOR: vidQuad(y_240, buf); break;
+    case VID_HIRES8: vidHi8(y_240, buf); break;
     default:        vid32Df1(y_240, buf); break;
     }
 }
@@ -344,6 +345,7 @@ static bool videoPoll(void);
 extern "C" void busReset(void);
 extern "C" {
 extern unsigned char gDfRam[16384];
+extern uint8_t gHi8[2][HI8_PAGE];
 extern unsigned char gTsRegFE, gTsRegFF, gTsRegF4, gUlaEna, gUlaVmode, gUlaAdrReg;
 extern unsigned char gBorderColor, gTsCol64Ink;
 }
@@ -390,6 +392,7 @@ static void host_power_poll(void) {
             gHostOn = false;
             busReset();
             memset(gDfRam, 0, sizeof gDfRam);
+            memset(gHi8, 0, sizeof gHi8);
             gTsRegFE = 7;
             gTsRegFF = 0;
             gTsRegF4 = 0;

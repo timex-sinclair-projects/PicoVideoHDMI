@@ -23,6 +23,7 @@
 // The bus is 5 V: GPIO0-39 are 5 V tolerant with the pad powered and no pull-up.
 
 #include <Arduino.h>
+#include <string.h>
 #include "hardware/gpio.h"
 #include "hardware/structs/sio.h"
 #include "hardware/structs/timer.h"
@@ -94,12 +95,32 @@ static inline __attribute__((always_inline)) void ayWrite(uint8_t data) {
     gAyWr = w + 1;
 }
 
-static unsigned char mbReg, mbOwn2, mbOwn3;
+static unsigned char mbReg, mbOwn[8];   // Megabank: the selected register, OWN0-OWN7
 
 // PicoVideo register $43: while non-zero, writes to DF1's addresses (4000h-5FFFh) go to
 // DF2 in the screen copy instead, so a program can fill 64 columns' second half
 // without moving BASIC out of DF2's memory. The 2068's own RAM still gets them at DF1.
 static unsigned char memMirror;
+
+// Mode 9, 512 x 192 at one byte a pixel (GGGRRRBB), two pages: see vidDefs.h. Bytes
+// reach the page selected by register 51h two ways:
+//   - port E0h, at the address set through E1h (low), E2h and E3h (high), which moves
+//     on after each byte (PicoVideo reserves E0h-E2h for this mode);
+//   - the memory window: while register 52h is n (1-6), a memory write to the 16 KB
+//     that starts at register 53h's high byte (00h, 80h or C0h) also goes to part n-1
+//     of the page. At 0000h the writes land in the 2068's ROM, where they change
+//     nothing, so the 2068 gives up no RAM.
+extern uint8_t gHi8[2][HI8_PAGE];
+volatile uint8_t gHi8Show;              // register 50h: the page shown
+static uint8_t hiShow, hiWrite, hiWin, hiWinBase;   // 50h, 51h, 52h, 53h as written
+static uint32_t hiAdr;                  // the next port E0h byte's address in the page
+static uint8_t *hiWinPart;              // the window's 16 KB in the page, or 0: off
+
+static inline __attribute__((always_inline)) void hiWinUpdate(void) {
+    bool ok = hiWin >= 1 && hiWin <= HI8_PAGE / 16384 &&
+              (hiWinBase == 0x00 || hiWinBase == 0x80 || hiWinBase == 0xC0);
+    hiWinPart = ok ? &gHi8[hiWrite & 1][(hiWin - 1) * 16384u] : 0;
+}
 
 // Ports 20h and 21h: PicoVideo's text port status (set by any write to 20h; nothing
 // else uses it) and a test latch.
@@ -123,7 +144,13 @@ void busPinsSetup(void) {
 // Called by core 0 once the 2068 has stopped, so its next power-up starts from the
 // state a reset gives. Core 1 is idle then, waiting for a write.
 void busReset(void) {
-    mbReg = mbOwn2 = mbOwn3 = 0;
+    mbReg = 0;
+    memset(mbOwn, 0, sizeof mbOwn);
+    hiShow = hiWrite = hiWin = 0;
+    hiWinBase = 0;
+    hiAdr = 0;
+    hiWinPart = 0;
+    gHi8Show = 0;
     ayReg = 0;
     memMirror = 0;
     gfontIndex = 0;
@@ -164,6 +191,10 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
             vgaFont[gfontIndex] = data;
             gfontIndex = (gfontIndex + 1) & 2047;
             break;
+        case 0x50: hiShow = data; gHi8Show = data & 1; break;
+        case 0x51: hiWrite = data; hiWinUpdate(); break;
+        case 0x52: hiWin = data; hiWinUpdate(); break;
+        case 0x53: hiWinBase = data; hiWinUpdate(); break;
         case 0x47:   // mode 3's four colours, GGGRRRBB; the index moves on
             gfontIndex &= 3;
             biColor[gfontIndex] = data;
@@ -187,12 +218,21 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
     case 0xF4: gTsRegF4 = data; break;
     case 0xF5: ayReg = data; return;
     case 0xF6: ayWrite(data); return;
+    case 0xE0:   // mode 9 data, to the page 51h selects; the address moves on
+        gHi8[hiWrite & 1][hiAdr] = data;
+        if (++hiAdr >= HI8_PAGE) hiAdr = 0;
+        return;
+    case 0xE1: hiAdr = (hiAdr & 0x3ff00) | data; return;
+    case 0xE2: hiAdr = (hiAdr & 0x300ff) | (uint32_t)data << 8; return;
+    case 0xE3:
+        hiAdr = (hiAdr & 0x0ffff) | (uint32_t)(data & 3) << 16;
+        if (hiAdr >= HI8_PAGE) hiAdr = 0;
+        return;
     case 0x20: textStat = 1; return;
     case 0x21: testPort = data; return;
     case 0xFD: mbReg = data; break;
     case 0xFC:
-        if (mbReg == 2) mbOwn2 = data;
-        if (mbReg == 3) mbOwn3 = data;
+        if (mbReg < 8) mbOwn[mbReg] = data;
         break;
     default: return;
     }
@@ -209,6 +249,10 @@ static inline __attribute__((always_inline)) unsigned datRead(void) {
     case 0x40: return gUlaEna;
     case 0x41: return gUlaVmode;
     case 0x43: return memMirror;
+    case 0x50: return hiShow;
+    case 0x51: return hiWrite;
+    case 0x52: return hiWin;
+    case 0x53: return hiWinBase;
     case 0x46:
         v = vgaFont[gfontIndex & 2047];
         gfontIndex = ((gfontIndex & 2047) + 1) & 2047;
@@ -293,10 +337,15 @@ void __not_in_flash_func(busMain)(void) {
         gBusWrites++;
 
         if (!(hi & MREQ_HI)) {
-            if ((adr & 0xc000) == 0x4000) {
+            // Is the chunk (8 KB) the 2068's own, not paged to the dock, EXROM or a
+            // Megabank bank?
+            unsigned chunk = adr >> 13;
+            bool home = !(gTsRegF4 & (1u << chunk)) && !MB_OWNED(mbOwn[chunk]);
+            if (hiWinPart && (adr >> 8 & 0xc0) == hiWinBase) {
+                if (home)
+                    hiWinPart[adr & 0x3fff] = data;
+            } else if ((adr & 0xc000) == 0x4000) {
                 bool chunk3 = adr & 0x2000;
-                bool home = chunk3 ? !(gTsRegF4 & 0x08) && !MB_OWNED(mbOwn3)
-                                   : !(gTsRegF4 & 0x04) && !MB_OWNED(mbOwn2);
                 if (home) {
                     gDfRam[(adr & 0x3fff) | (!chunk3 && memMirror ? 0x2000 : 0)] = data;
                     gBusScreenWrites++;

@@ -17,6 +17,7 @@
 extern unsigned char gDfRam[16384];
 extern bool gUlaActive;
 extern unsigned char gTsCol64Ink;
+extern unsigned char gVidMode;
 extern unsigned char gBorderColor;
 extern unsigned char vgaFont[2048];
 extern unsigned short gFlashCtr;
@@ -93,6 +94,12 @@ static const uint32_t __not_in_flash("masks") mask2x[4] = {
     0x00000000, 0xffff0000, 0x0000ffff, 0xffffffff,
 };
 
+// Mode 9's two pages, written by core 1, and the page shown this frame.
+uint8_t gHi8[2][HI8_PAGE] __attribute__((aligned(4)));
+extern volatile uint8_t gHi8Show;
+static uint8_t hiShown;
+static uint8_t __not_in_flash("tables") grb2rgb[256];   // GGGRRRBB to RRRGGGBB
+
 // Mode 3: two bits a pixel, each pixel doubled, so a nibble is four output bytes.
 static uint32_t __not_in_flash("tables") quadWord[16];
 
@@ -130,6 +137,8 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
         attrPaper[1][a] = flash ? i : p;     // inverting the bitmap = swapping the colours
         attrDiff[a] = p ^ i;
     }
+    for (unsigned c = 0; c < 256; c++)
+        grb2rgb[c] = grbToRgb332((uint8_t)c);
     uint32_t q[4];
     for (unsigned k = 0; k < 4; k++)
         q[k] = grbToRgb332(biColor[k]);
@@ -147,9 +156,14 @@ void __not_in_flash_func(vidFrameStart)(void) {
         rebuildAttrTables(ula);
     }
     gPaper = attrPaper[gFlashMask & 1];
+    hiShown = gHi8Show & 1;   // a page change shows from a whole frame on: no tearing
 }
 
+// Mode 9 keeps the standard border colour: it needs 40h non-zero, which also turns the
+// ULAplus palette on, and the border shouldn't change colour because of that.
 static inline uint32_t borderWord(void) {
+    if (gVidMode == VID_HIRES8)
+        return stdRgb332[(gBorderColor >> 3) & 7] * 0x01010101u;
     return attrPaper[0][gBorderColor];
 }
 
@@ -214,6 +228,20 @@ void __not_in_flash_func(vidQuad)(uint16_t y_240, uint32_t *buf) {
         buf += 4;
     }
     fill(buf, border, 16);
+}
+
+// Mode 9: 512 pixels a line straight from the page, a byte a pixel, border either side.
+void __not_in_flash_func(vidHi8)(uint16_t y_240, uint32_t *buf) {
+    const uint32_t *src = (const uint32_t *)&gHi8[hiShown][(y_240 - LINE_OFFSET) * 512u];
+    const uint8_t *t = grb2rgb;
+    uint32_t border = borderWord();
+    buf = fill(buf, border, 16);
+    for (unsigned i = 0; i < 128; i++) {
+        uint32_t v = src[i];
+        buf[i] = t[v & 0xff] | t[(v >> 8) & 0xff] << 8 | t[(v >> 16) & 0xff] << 16 |
+                 (uint32_t)t[v >> 24] << 24;
+    }
+    fill(buf + 128, border, 16);
 }
 
 // 64 columns: border, then DF1 and DF2 bytes alternately, 8 pixels each, border.

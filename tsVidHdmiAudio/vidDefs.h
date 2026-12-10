@@ -58,7 +58,8 @@
 #define VID_80C     0x05        // 80 column text mode -w- individual attributes in DF1
 #define VID_64      0x06        // standard TS 64 column mode using DF1 & DF2 and a fixed attribute
 #define VID_64A     0x07        // new TS 64 column mode that uses the attributes
-#define VID_HIRES8  0x09
+#define VID_HIRES8  0x09        // 512 x 192, a byte a pixel (GGGRRRBB), two pages (ours)
+#define HI8_PAGE    (512 * 192) // bytes in a mode 9 page
 
 #ifdef __cplusplus
 extern "C"{
@@ -71,6 +72,7 @@ void __not_in_flash_func(vid80C)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vid64)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vid64A)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vidQuad)(uint16_t y_240, uint32_t *buf);
+void __not_in_flash_func(vidHi8)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vidDoTopBottBorder)(uint32_t *buf);
 void __not_in_flash_func(vidFrameStart)(void);
 

@@ -27,3 +27,8 @@ bas pvcompat
 sjasmplus --nologo --msg=war pvcompat.asm
 mv pvcompat.bin "$OUT/"
 python3 codetap.py "$OUT/pvcompat.tap" pvcompatc 49152 "$OUT/pvcompat.bin"
+
+bas hi8test
+sjasmplus --nologo --msg=war hi8test.asm
+mv hi8test.bin "$OUT/"
+python3 codetap.py "$OUT/hi8test.tap" hi8testc 49152 "$OUT/hi8test.bin"
