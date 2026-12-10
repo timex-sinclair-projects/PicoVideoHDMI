@@ -1,6 +1,7 @@
 #include <string.h>
 #include <Arduino.h>
 #include <stdint.h>
+#include <math.h>
 #include "vidDefs.h"
 
 // Line renderers for 640 x 240 in RGB565, two pixels a word (the first pixel in the low
@@ -88,8 +89,37 @@ static inline uint16_t px565(unsigned r8, unsigned g8, unsigned b8) {
     return (uint16_t)((r8 >> 3) << 11 | (g8 >> 2) << 5 | (b8 >> 3));
 }
 
-static inline unsigned lv3(unsigned v) { return (v * 255u + 3u) / 7u; }   // 0-7 to 0-255
-static inline unsigned lv2(unsigned v) { return v * 85u; }                // 0-3 to 0-255
+// Gamma: a level that is a fraction f of full brightness goes out as 255 * f^gamma.
+// gGamma10 is gamma x 10 (register 54h): 10 is a straight line, more darkens the
+// middle levels, less lightens them; the ends stay black and full. Core 1 writes it;
+// vidGammaApply() (core 0, outside the line interrupt) turns it into these tables.
+volatile uint8_t gGamma10 = GAMMA10_DEFAULT;
+static uint8_t gammaApplied;
+static uint8_t __not_in_flash("tables") level3[8], level2[4];   // 3- and 2-bit to 8-bit
+
+static inline unsigned lv3(unsigned v) { return level3[v & 7]; }
+static inline unsigned lv2(unsigned v) { return level2[v & 3]; }
+
+static unsigned gammaLevel(unsigned v, unsigned top, float g) {
+    return (unsigned)(255.0f * powf((float)v / (float)top, g) + 0.5f);
+}
+
+// Returns whether the setting changed (so it can be saved). Out-of-range values are
+// taken as the nearest end.
+bool vidGammaApply(void) {
+    unsigned g10 = gGamma10;
+    if (g10 < GAMMA10_MIN) g10 = GAMMA10_MIN;
+    if (g10 > GAMMA10_MAX) g10 = GAMMA10_MAX;
+    gGamma10 = (uint8_t)g10;
+    if (g10 == gammaApplied && level3[7])
+        return false;
+    gammaApplied = (uint8_t)g10;
+    float g = g10 / 10.0f;
+    for (unsigned v = 0; v < 8; v++) level3[v] = (uint8_t)gammaLevel(v, 7, g);
+    for (unsigned v = 0; v < 4; v++) level2[v] = (uint8_t)gammaLevel(v, 3, g);
+    gPaletteDirty = true;
+    return true;
+}
 
 // RRRGGGBB (our standard colours) and GGGRRRBB (ULAplus, PicoVideo, mode 9) to RGB565.
 static inline uint16_t rgb332To565(uint8_t c) {

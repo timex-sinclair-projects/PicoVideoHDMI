@@ -8,6 +8,7 @@
 #include "hardware/structs/hstx_fifo.h"
 #include "hardware/structs/m33.h"
 #include "hardware/structs/timer.h"
+#include <Wire.h>
 #include "dvi_frame.h"
 #include "hdmi_packet.h"
 #include <stdint.h>
@@ -407,17 +408,80 @@ static void host_power_poll(void) {
     hdmi_output(gHostOn || gVideoAlwaysOn);
 }
 
+// ---------------------------------------------------------------- settings
+// Kept in the card's I2C EEPROM (a 24C32 at 50h on I2C1, GPIO42/43), so they survive
+// power-off without writing the RP2350's flash, which would stop the video. Our bytes
+// sit at the top of it: 'G', then gamma x 10. A change is written once it has stood
+// for 2 s, so holding a key or a program stepping through values writes once.
+extern "C" volatile uint8_t gGamma10;
+extern "C" bool vidGammaApply(void);
+#define SETTINGS_I2C 0x50
+#define SETTINGS_ADR 0x0FF0
+static bool settings_found;           // the EEPROM answered at start-up
+static bool settings_pending;
+static uint32_t settings_changed_ms;
+
+static bool eeprom_read(uint16_t adr, uint8_t *buf, unsigned n) {
+    Wire1.beginTransmission(SETTINGS_I2C);
+    Wire1.write(adr >> 8);
+    Wire1.write(adr & 0xff);
+    if (Wire1.endTransmission(false) != 0)
+        return false;
+    if (Wire1.requestFrom(SETTINGS_I2C, n) != n)
+        return false;
+    for (unsigned i = 0; i < n; i++)
+        buf[i] = Wire1.read();
+    return true;
+}
+
+static bool eeprom_write(uint16_t adr, const uint8_t *buf, unsigned n) {   // one page
+    Wire1.beginTransmission(SETTINGS_I2C);
+    Wire1.write(adr >> 8);
+    Wire1.write(adr & 0xff);
+    Wire1.write(buf, n);
+    return Wire1.endTransmission() == 0;
+}
+
+static void settings_load(void) {
+    Wire1.setSDA(42);
+    Wire1.setSCL(43);
+    Wire1.setClock(100000);
+    Wire1.begin();
+    uint8_t b[2];
+    settings_found = eeprom_read(SETTINGS_ADR, b, 2);
+    if (settings_found && b[0] == 'G' && b[1] >= GAMMA10_MIN && b[1] <= GAMMA10_MAX)
+        gGamma10 = b[1];
+    vidGammaApply();
+}
+
+static void settings_poll(void) {
+    if (vidGammaApply()) {
+        settings_pending = true;
+        settings_changed_ms = millis();
+    }
+    if (settings_pending && millis() - settings_changed_ms >= 2000) {
+        settings_pending = false;
+        const uint8_t b[2] = {'G', gGamma10};
+        if (settings_found && !eeprom_write(SETTINGS_ADR, b, 2))
+            Serial.println("settings: EEPROM write failed");
+    }
+}
+
+bool settingsFound(void) { return settings_found; }
+
 void setup() {
     clocks_start();
     clocks_ready = true;
     Serial.begin(115200);
     ulaPaletteSave();
+    settings_load();
     videoStart();
     hdmi_output(false);   // until the 2068's clock is seen
 }
 
 void loop() {
     host_power_poll();
+    settings_poll();
     testPoll();   // USB menu and status line. Video runs in the line interrupt.
 }
 

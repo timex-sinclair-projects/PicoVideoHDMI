@@ -169,6 +169,7 @@ static uint32_t lastBeep = 0, lastAy = 0;
         Serial.println("a. audio: silence, 1 kHz tone, push ring, 2068 beeper and AY   p. 1 or 4 samples a packet");
         Serial.println("v. HDMI always on, or following the 2068's power (the default)");
         Serial.println("b. last 32 I/O writes from the 2068   g. bus pin levels");
+        Serial.println("[ ]. gamma down / up by 0.1 (kept in the EEPROM)");
     }
 
     if (millis() - last_print >= 1000) {
@@ -181,8 +182,9 @@ static uint32_t lastBeep = 0, lastAy = 0;
         uint32_t w = gBusWrites, sw = gBusScreenWrites, io = gBusIoWrites, rd = gBusIoReads;
         uint32_t be = gBeepEvents;
         uint32_t aw = gAyWrites;
-        Serial.printf("2068 %s, HDMI %s | ", gHostOn ? "on" : "off",
-                      gHostOn || gVideoAlwaysOn ? "on" : "off");
+        Serial.printf("2068 %s, HDMI %s, gamma %u.%u%s | ", gHostOn ? "on" : "off",
+                      gHostOn || gVideoAlwaysOn ? "on" : "off", gGamma10 / 10, gGamma10 % 10,
+                      settingsFound() ? "" : " (no EEPROM)");
         Serial.printf("audio %d, beeper changes/s %lu, AY writes/s %lu | ", gAudioSource, be - lastBeep, aw - lastAy);
         lastBeep = be;
         lastAy = aw;
@@ -206,6 +208,14 @@ static uint32_t lastBeep = 0, lastAy = 0;
     case 'f': case 'F': gUlaActive = false; break;
     case 'a': case 'A': gAudioSource = (gAudioSource + 1) % 4; break;
     case 'p': case 'P': gAudioPack = gAudioPack == 1 ? 4 : 1; break;
+    case '[':
+        if (gGamma10 > GAMMA10_MIN) gGamma10--;
+        Serial.printf("gamma %u.%u\n", gGamma10 / 10, gGamma10 % 10);
+        break;
+    case ']':
+        if (gGamma10 < GAMMA10_MAX) gGamma10++;
+        Serial.printf("gamma %u.%u\n", gGamma10 / 10, gGamma10 % 10);
+        break;
     case 'v': case 'V':
         gVideoAlwaysOn = !gVideoAlwaysOn;
         Serial.println(gVideoAlwaysOn ? "HDMI always on" : "HDMI follows the 2068's power");

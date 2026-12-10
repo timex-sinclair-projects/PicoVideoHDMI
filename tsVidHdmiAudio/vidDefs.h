@@ -61,6 +61,11 @@
 #define VID_HIRES8  0x09        // 512 x 192, a byte a pixel (GGGRRRBB), two pages (ours)
 #define HI8_PAGE    (512 * 192) // bytes in a mode 9 page
 
+// Gamma x 10, register 54h: the range and the value until one is saved.
+#define GAMMA10_MIN     5
+#define GAMMA10_MAX     30
+#define GAMMA10_DEFAULT 10
+
 #ifdef __cplusplus
 extern "C"{
 #endif

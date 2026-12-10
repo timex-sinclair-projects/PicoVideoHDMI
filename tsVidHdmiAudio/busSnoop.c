@@ -41,6 +41,7 @@ extern volatile bool gPaletteDirty;
 void writeUlaColor(uint16_t colorVal, uint8_t colorAdr);
 uint16_t readUlaColor(uint8_t colorAdr);
 extern volatile uint32_t gFrameEpochUs, gFrameEpochLine;
+extern volatile uint8_t gGamma10;
 
 #define HI(gpio) (1u << ((gpio) - 32))
 #define MREQ_HI HI(33)
@@ -195,6 +196,7 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
         case 0x51: hiWrite = data; hiWinUpdate(); break;
         case 0x52: hiWin = data; hiWinUpdate(); break;
         case 0x53: hiWinBase = data; hiWinUpdate(); break;
+        case 0x54: gGamma10 = data; break;   // core 0 applies and saves it
         case 0x47:   // mode 3's four colours, GGGRRRBB; the index moves on
             gfontIndex &= 3;
             biColor[gfontIndex] = data;
@@ -253,6 +255,7 @@ static inline __attribute__((always_inline)) unsigned datRead(void) {
     case 0x51: return hiWrite;
     case 0x52: return hiWin;
     case 0x53: return hiWinBase;
+    case 0x54: return gGamma10;
     case 0x46:
         v = vgaFont[gfontIndex & 2047];
         gfontIndex = ((gfontIndex & 2047) + 1) & 2047;

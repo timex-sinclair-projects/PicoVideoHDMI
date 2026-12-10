@@ -114,6 +114,7 @@ the other is shown.
 | Through a port | set the address with `OUT E1h` (bits 0–7), `E2h` (8–15) and `E3h` (16–17), then `OUT E0h` each byte. The address moves on after each, and wraps at 96 KB. With OTIR a full page takes about 0.6 s. |
 | Through memory | `$52` = *n* (1–6) and every memory write to the 16 KB that starts at `$53` (00h, 80h or C0h) also goes to part *n* − 1 of the page: lines 32(*n* − 1) to 32*n* − 1. `$52` = 0 turns it off. |
 | Border | the normal BORDER colour, all round. |
+| Registers | `$50`–`$53`; `$54` is gamma (see below). |
 
 The window at 0000h (the default) catches writes to the 2068's ROM, which ignores them,
 so a program can fill the page with LDIR or PUSH without giving up any RAM. Writes are
@@ -121,6 +122,24 @@ picked up only while that memory is the 2068's own, not paged to the dock, EXROM
 Megabank bank. `$50`–`$53` read back through `FF3Bh`. The pages take 192 KB of the card's
 RAM, and go back to black when the 2068 is switched off. `test/2068/hi8test.asm` shows
 both routes.
+
+## Gamma
+
+Every colour starts as a level of 0–7 (0–3 for standard blue) and goes out as
+255 × (level / 7)<sup>gamma</sup>. Gamma 1.0 is a straight line; more darkens the levels in
+between, less lightens them; black and full brightness stay put. The range is 0.5 to 3.0
+in steps of 0.1.
+
+- From the 2068: register `$54` holds gamma × 10, for example
+  `OUT 48955,84: OUT 65339,22` for 2.2. It reads back through `FF3Bh`.
+- Over USB: `[` and `]` step it by 0.1, and the status line shows it.
+- It is kept in the card's settings EEPROM (a 24C32 at 50h on I2C1, GPIO42/43, at
+  0FF0h–0FF1h), written once a new value has stood for 2 seconds. The EEPROM, unlike the
+  RP2350's flash, can be written without stopping the video. Without the EEPROM the
+  status line says so and gamma starts at 1.0 each time.
+
+Checked on a 2068 on 10 December: the normal white paper of the BASIC screen darkens and
+lightens with the setting, and a value survives a restart.
 
 ## Connecting it to a TS2068
 
@@ -294,6 +313,7 @@ upload) writes the new firmware.
 | b | the last 32 I/O writes from the 2068 |
 | g | the bus pins' current levels |
 | v | HDMI always on, or following the 2068's power (the default) |
+| [ / ] | gamma down / up by 0.1, kept in the EEPROM |
 
 The host tests, for the packet code and the AY:
 
