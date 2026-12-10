@@ -61,8 +61,9 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
 - 80 columns (mode 5): 24 rows of 80 characters at 4000h, attributes at 4000h + 1920
   (4780h), the VGA 8×8 font, no border.
 - FLASH swaps every 32 frames.
-- Mode 3, quad colour: two bits a pixel, DF1 then DF2 in plain linear order, 32 bytes a
-  line each; the four colours (GGGRRRBB) written through `$44` (index) and `$47`.
+- Mode 3, quad colour: two bits a pixel, top bits first. DF1 and DF2 are each in plain
+  linear order, 32 bytes a line, and each line alternates their bytes, DF1 first, as 64
+  columns does. The four colours (GGGRRRBB) are written through `$44` (index) and `$47`.
 - `$42`, Speccy Black: non-zero (the default, as PicoVideo's "photo palette" build)
   shows bright black as black; 0 shows it dark grey.
 - `$43`: while non-zero, writes to DF1's addresses go to DF2, for 64 columns without
@@ -128,15 +129,15 @@ both routes.
 Every colour starts as a level of 0–7 (0–3 for standard blue) and goes out as
 255 × (level / 7)<sup>gamma</sup>. Gamma 1.0 is a straight line; more darkens the levels in
 between, less lightens them; black and full brightness stay put. The range is 0.5 to 3.0
-in steps of 0.1.
+in steps of 0.1. It starts at 1.3 until a value is saved.
 
 - From the 2068: register `$54` holds gamma × 10, for example
   `OUT 48955,84: OUT 65339,22` for 2.2. It reads back through `FF3Bh`.
 - Over USB: `[` and `]` step it by 0.1, and the status line shows it.
 - It is kept in the card's settings EEPROM (a 24C32 at 50h on I2C1, GPIO42/43, at
-  0FF0h–0FF1h), written once a new value has stood for 2 seconds. The EEPROM, unlike the
+  0FF0h–0FF3h, with the normal level), written once a new value has stood for 2 seconds. The EEPROM, unlike the
   RP2350's flash, can be written without stopping the video. Without the EEPROM the
-  status line says so and gamma starts at 1.0 each time.
+  status line says so and gamma starts at 1.3 each time.
 
 Checked on a 2068 on 10 December: the normal white paper of the BASIC screen darkens and
 lightens with the setting, and a value survives a restart.
@@ -146,7 +147,9 @@ lightens with the setting, and a value survives a restart.
 Normal (not BRIGHT) colours have every channel that's on at one level, out of 255 for
 BRIGHT, before gamma. It's register `$55` (`OUT 48955,85: OUT 65339,n`), `{` / `}` over
 USB in steps of 5, and kept in the EEPROM next to gamma. It starts at 182, 5/7, the level
-of PicoVideo's photo palette. For comparison:
+of PicoVideo's photo palette, and gamma starts at 1.3, which puts normal colours at
+about 64% of BRIGHT (164) for a clearer step on displays that flatten it. These are
+starting values until the output is measured with an HDMI capture. For comparison:
 
 | Level | Share of BRIGHT | Where from |
 | --- | --- | --- |

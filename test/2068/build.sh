@@ -34,3 +34,8 @@ bas hi8test
 sjasmplus --nologo --msg=war hi8test.asm
 mv hi8test.bin "$OUT/"
 python3 codetap.py "$OUT/hi8test.tap" hi8testc 49152 "$OUT/hi8test.bin"
+
+bas demo
+sjasmplus --nologo --msg=war demo.asm
+mv demo.bin "$OUT/"
+python3 codetap.py "$OUT/demo.tap" democ 49152 "$OUT/demo.bin"
