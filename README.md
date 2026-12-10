@@ -221,9 +221,11 @@ Measured at 252 MHz. Each rendered line has 63.5 µs, because it goes out twice.
 | 64 columns, attributes | 27 µs | 5.7 µs | 11.5 µs |
 | 80 columns | 31 µs | 7.8 µs | 11.9 µs |
 | 80 columns, ULAplus | 37 µs | 7.8 µs | not measured |
+| Mode 9, 512×192 in 256 colours | none | none | 13.0 µs |
 
 The RGB565 figures are the worst line in a second, from the status line, with the
-sketch's test screens. Core 0's load went from about 43% to 47–51% with the change.
+sketch's test screens (mode 9 with `hi8test` on a 2068). Core 0's load went from about
+43% to 47–51% with the change, 54% in mode 9.
 
 The HDMI work for each output line averages about 3.5 µs. Its worst case is 7 µs, and it
 is due 254 µs later. No line or packet went out late in any test. Optimizing at -Os (the
