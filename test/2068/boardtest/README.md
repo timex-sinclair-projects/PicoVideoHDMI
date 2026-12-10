@@ -13,9 +13,9 @@ the card. Watch the HDMI screen: the 2068's own display can't show most of it.
 It is PicoVideo's board test (`examples/demo` in
 [PicoVideo](https://github.com/timex-sinclair-projects/PicoVideo), built there
 with `build.py --test`), adapted to this card. That one passed all fifteen
-checks on a PicoVideo board on 10 December 2026. **This one hasn't run on an
-HDMI card yet.** In ZEsarUX, which has no PicoVideo, every check shows FAIL
-and the intro shows NONE; that's expected.
+checks on a PicoVideo board on 10 December 2026. This one passed all fifteen on
+this card, on a TS2068, on 10 December 2026. In ZEsarUX, which has no
+PicoVideo, every check shows FAIL and the intro shows NONE; that's expected.
 
 ## Build
 

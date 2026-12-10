@@ -126,7 +126,8 @@ both routes.
 
 `test/2068/boardtest` is PicoVideo's board test adapted to this card: every mode and
 register shared with PicoVideo 4.6, mode 9 through both routes, and fifteen checks read
-back from the card, in six and a half minutes. It hasn't run on a card yet.
+back from the card, in six and a half minutes. It passed all fifteen on a TS2068 on
+10 December 2026.
 
 ## Gamma
 
