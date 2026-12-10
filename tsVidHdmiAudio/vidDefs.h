@@ -70,6 +70,7 @@ void __not_in_flash_func(vid32HiRes)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vid80C)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vid64)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vid64A)(uint16_t y_240, uint32_t *buf);
+void __not_in_flash_func(vidQuad)(uint16_t y_240, uint32_t *buf);
 void __not_in_flash_func(vidDoTopBottBorder)(uint32_t *buf);
 void __not_in_flash_func(vidFrameStart)(void);
 

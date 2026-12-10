@@ -20,3 +20,8 @@ bas df2hicol
 sjasmplus --nologo --msg=war df2hicol.asm
 mv df2hicol.bin "$OUT/"
 python3 codetap.py "$OUT/df2hicol.tap" df2hicolc 49152 "$OUT/df2hicol.bin"
+
+bas pvcompat
+sjasmplus --nologo --msg=war pvcompat.asm
+mv pvcompat.bin "$OUT/"
+python3 codetap.py "$OUT/pvcompat.tap" pvcompatc 49152 "$OUT/pvcompat.bin"

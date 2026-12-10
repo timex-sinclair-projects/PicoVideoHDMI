@@ -21,6 +21,7 @@ extern unsigned char gBorderColor;
 extern unsigned char vgaFont[2048];
 extern unsigned short gFlashCtr;
 extern unsigned char gFlashMask;
+extern unsigned char speccyBlack, biColor[4];
 
 volatile bool gPaletteDirty = true;
 
@@ -59,12 +60,22 @@ uint16_t readUlaColor(uint8_t colorAdr) {
 }
 
 // Back to the start-up palette, as a ULAplus loses its palette at power-off.
+// The same for PicoVideo's settings: the font, mode 3's colours and Speccy Black.
+extern unsigned char vgaFont[2048];
+static uint8_t fontDefault[2048], biColorDefault[4], speccyBlackDefault;
+
 void ulaPaletteSave(void) {
     memcpy(ulaDefault, ulaColors, sizeof ulaColors);
+    memcpy(fontDefault, vgaFont, sizeof fontDefault);
+    memcpy(biColorDefault, biColor, sizeof biColorDefault);
+    speccyBlackDefault = speccyBlack;
 }
 
 void ulaPaletteReset(void) {
     memcpy(ulaColors, ulaDefault, sizeof ulaColors);
+    memcpy(vgaFont, fontDefault, sizeof fontDefault);
+    memcpy(biColor, biColorDefault, sizeof biColorDefault);
+    speccyBlack = speccyBlackDefault;
     gPaletteDirty = true;
 }
 
@@ -81,6 +92,14 @@ static const uint32_t __not_in_flash("masks") mask4[16] = {
 static const uint32_t __not_in_flash("masks") mask2x[4] = {
     0x00000000, 0xffff0000, 0x0000ffff, 0xffffffff,
 };
+
+// Mode 3: two bits a pixel, each pixel doubled, so a nibble is four output bytes.
+static uint32_t __not_in_flash("tables") quadWord[16];
+
+// PicoVideo's colour bytes are GGGRRRBB; ours are RRRGGGBB.
+static inline uint8_t grbToRgb332(uint8_t c) {
+    return (uint8_t)(((c >> 2) & 7) << 5 | (c >> 5) << 2 | (c & 3));
+}
 
 static inline uint8_t ulaRgb332(uint16_t c) {
     // GGGRRRBBB to RRRGGGBB
@@ -99,6 +118,11 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
             unsigned bright = (a & 0x40) ? 8 : 0;
             ink = stdRgb332[bright | (a & 7)];
             paper = stdRgb332[bright | ((a >> 3) & 7)];
+            // PicoVideo register 42h = 0: bright black is dark grey, not black.
+            if (!speccyBlack && bright) {
+                if ((a & 7) == 0) ink = 0x25;
+                if ((a & 0x38) == 0) paper = 0x25;
+            }
             flash = a & 0x80;
         }
         uint32_t p = paper * 0x01010101u, i = ink * 0x01010101u;
@@ -106,6 +130,11 @@ static void __not_in_flash_func(rebuildAttrTables)(bool ula) {
         attrPaper[1][a] = flash ? i : p;     // inverting the bitmap = swapping the colours
         attrDiff[a] = p ^ i;
     }
+    uint32_t q[4];
+    for (unsigned k = 0; k < 4; k++)
+        q[k] = grbToRgb332(biColor[k]);
+    for (unsigned n = 0; n < 16; n++)
+        quadWord[n] = q[n >> 2] * 0x0101u | q[n & 3] * 0x01010000u;
 }
 
 // Once a frame, before line 0.
@@ -165,6 +194,26 @@ void __not_in_flash_func(vid32Df2)(uint16_t y_240, uint32_t *buf) {
 void __not_in_flash_func(vid32HiRes)(uint16_t y_240, uint32_t *buf) {
     unsigned bmapAdr = makeTsBMapAdr(y_240);
     vid32(&gDfRam[bmapAdr], &gDfRam[bmapAdr + 8192], 1, buf);
+}
+
+// Mode 3, quad colour (PicoVideo): DF1 and DF2 read in plain linear order, 32 bytes a
+// line each, two bits a pixel. Each DF1 byte gives four pixels, then the DF2 byte at the
+// same place four more; biColor[] (register 47h) holds the four colours.
+void __not_in_flash_func(vidQuad)(uint16_t y_240, uint32_t *buf) {
+    unsigned line = y_240 - LINE_OFFSET;
+    const uint8_t *p1 = &gDfRam[line * 32], *p2 = p1 + 8192;
+    uint32_t border = borderWord();
+    buf = fill(buf, border, 16);
+    for (unsigned i = 0; i < 32; i++) {
+        unsigned b = p1[i];
+        buf[0] = quadWord[b >> 4];
+        buf[1] = quadWord[b & 15];
+        b = p2[i];
+        buf[2] = quadWord[b >> 4];
+        buf[3] = quadWord[b & 15];
+        buf += 4;
+    }
+    fill(buf, border, 16);
 }
 
 // 64 columns: border, then DF1 and DF2 bytes alternately, 8 pixels each, border.

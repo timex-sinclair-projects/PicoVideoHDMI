@@ -6,7 +6,8 @@
 //   - a memory write to 4000h-7FFFh goes into gDfRam (DF1 at 0, DF2 at 2000h), unless
 //     port F4 or a TS-2068 Megabank bank has that chunk paged away from the home bank;
 //   - an I/O write to FFh (video mode, 64-column colour), FEh (border and beeper), F4h (paging),
-//     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh updates the video state;
+//     FDh/FCh (Megabank), or the ULAplus ports BF3Bh/FF3Bh (with PicoVideo's registers
+//     42h-47h) updates the video state;
 //   - an I/O write to F5h/F6h (the AY's register select and data) is queued for the
 //     AY emulator.
 // Port decoding follows PicoVideo 4.6's busMain.c.
@@ -27,6 +28,9 @@ extern unsigned char gVidMode, gBorderColor, gTsCol64Ink;
 extern unsigned char gTsRegFE, gTsRegFF, gTsRegF4;
 extern unsigned char gUlaEna, gUlaVmode, gUlaAdrReg;
 extern bool gUlaActive;
+extern unsigned char speccyBlack, biColor[4], vgaFont[2048];
+extern unsigned int gfontIndex;
+extern volatile bool gPaletteDirty;
 void writeUlaColor(uint16_t colorVal, uint8_t colorAdr);
 
 #define HI(gpio) (1u << ((gpio) - 32))
@@ -83,6 +87,11 @@ static inline __attribute__((always_inline)) void ayWrite(uint8_t data) {
 }
 
 static unsigned char mbReg, mbOwn2, mbOwn3;
+
+// PicoVideo register $43: while non-zero, writes to DF1's addresses (4000h-5FFFh) go to
+// DF2 in the screen copy instead, so a program can fill 64 columns' second half
+// without moving BASIC out of DF2's memory. The 2068's own RAM still gets them at DF1.
+static unsigned char memMirror;
 #define MB_OWNED(own) ((unsigned char)((own) - 1) < 253)
 
 void busPinsSetup(void) {
@@ -104,6 +113,8 @@ void busPinsSetup(void) {
 void busReset(void) {
     mbReg = mbOwn2 = mbOwn3 = 0;
     ayReg = 0;
+    memMirror = 0;
+    gfontIndex = 0;
 }
 
 static inline __attribute__((always_inline)) uint32_t rbit(uint32_t x) {
@@ -115,7 +126,7 @@ static inline __attribute__((always_inline)) uint32_t rbit(uint32_t x) {
 static inline __attribute__((always_inline)) void updateMode(void) {
     gBorderColor = (unsigned char)((gTsRegFE & 7) << 3);
     gTsCol64Ink = (unsigned char)(((~gTsRegFF) & 0x38) | ((gTsRegFF >> 3) & 7));
-    gUlaActive = gUlaEna & 1;
+    gUlaActive = gUlaEna != 0;   // any non-zero value, as PicoVideo
     gVidMode = (gUlaEna && gUlaVmode) ? (gUlaVmode & 0x0f) : (gTsRegFF & 7);
 }
 
@@ -127,9 +138,29 @@ static void __not_in_flash_func(ioWrite)(uint32_t adr, uint8_t data) {
         return;
     }
     if (adr == ULA_DAT_REG) {
-        if (gUlaAdrReg < 0x40) writeUlaColor(data, gUlaAdrReg);
-        else if (gUlaAdrReg == 0x40) gUlaEna = data;
-        else if (gUlaAdrReg == 0x41) gUlaVmode = data;
+        // ULAplus registers, then PicoVideo's own from 42h.
+        switch (gUlaAdrReg) {
+        case 0x40: gUlaEna = data; break;
+        case 0x41: gUlaVmode = data; break;
+        case 0x42: speccyBlack = data; gPaletteDirty = true; break;   // no bright black
+        case 0x43: memMirror = data; break;
+        case 0x44: gfontIndex = (gfontIndex & 0xff00) | data; break;  // index, low byte
+        case 0x45: gfontIndex = (gfontIndex & 0x00ff) | data << 8; break;  // high byte
+        case 0x46:   // the 80-column font, 8 bytes a character; the index moves on
+            gfontIndex &= 2047;
+            vgaFont[gfontIndex] = data;
+            gfontIndex = (gfontIndex + 1) & 2047;
+            break;
+        case 0x47:   // mode 3's four colours, GGGRRRBB; the index moves on
+            gfontIndex &= 3;
+            biColor[gfontIndex] = data;
+            gfontIndex = (gfontIndex + 1) & 3;
+            gPaletteDirty = true;
+            break;
+        default:
+            if (gUlaAdrReg < 0x40) writeUlaColor(data, gUlaAdrReg);
+            break;
+        }
         updateMode();
         return;
     }
@@ -176,7 +207,7 @@ void __not_in_flash_func(busMain)(void) {
                 bool home = chunk3 ? !(gTsRegF4 & 0x08) && !MB_OWNED(mbOwn3)
                                    : !(gTsRegF4 & 0x04) && !MB_OWNED(mbOwn2);
                 if (home) {
-                    gDfRam[adr & 0x3fff] = data;
+                    gDfRam[(adr & 0x3fff) | (!chunk3 && memMirror ? 0x2000 : 0)] = data;
                     gBusScreenWrites++;
                 }
             }

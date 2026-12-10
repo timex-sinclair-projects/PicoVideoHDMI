@@ -246,7 +246,7 @@ static void __not_in_flash_func(render_scanline)(uint16_t y_240, uint32_t *buf) 
     case VID_80C:   vid80C(y_240, buf); break;
     case VID_64:    vid64(y_240, buf); break;
     case VID_64A:   vid64A(y_240, buf); break;
-    case VID_QCOLOR: vidDoTopBottBorder(buf); break;   // not written yet
+    case VID_QCOLOR: vidQuad(y_240, buf); break;
     default:        vid32Df1(y_240, buf); break;
     }
 }

@@ -4,7 +4,7 @@
 #include "vidDefs.h"
 
 
-unsigned char speccyBlack = 0;
+unsigned char speccyBlack = 1;   // PicoVideo 42h: bright black is black, as its default build
 unsigned char biColor[4] = {0x00, 0xFF, 0xE0, 0xFC};
 
 // ULA Plus palette array

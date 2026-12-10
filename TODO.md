@@ -3,11 +3,6 @@
 ## Compatibility with PicoVideo
 Checked against PicoVideo 4.6 on 10 December 2026: see "Compatibility with PicoVideo"
 in the README. To close the gaps:
-- Mode 3, quad colour, with its colours in `$47` (index in `$44`).
-- `$42` Speccy Black, switchable; bright black dark grey when it's off.
-- `$43`: writes to DF1's addresses go to DF2.
-- `$44`/`$45`/`$46`: load a font for 80 columns.
-- `$40`: decide whether any non-zero value turns the palette on, as PicoVideo does.
 - Reads (`IN`) from BF3Bh, FF3Bh (including `$7F`, the version), 20h (VSync/HSync) and
   21h. The card only listens today: first check with the card's hardware that core 1
   can drive D0–D7 during an `IN` to those ports, and in time.

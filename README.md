@@ -46,7 +46,7 @@ This compares the sketch with PicoVideo's firmware (`timex-sinclair-projects/pic
 version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both sources.
 
 **The same:**
-- Port FFh: modes 0, 1, 2, 6 and 7, and the 64-column colours (BRIGHT off, paper the
+- Port FFh: modes 0, 1, 2, 3, 6 and 7, and the 64-column colours (BRIGHT off, paper the
   complement of ink). Mode values with no renderer show DF1 on both.
 - Port FEh border, and port F4h paging away chunks 2 and 3.
 - Megabank: `OUT FDh` selects a register, `OUT FCh` writes OWN2 and OWN3, low byte of the
@@ -58,7 +58,20 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
 - 80 columns (mode 5): 24 rows of 80 characters at 4000h, attributes at 4000h + 1920
   (4780h), the VGA 8×8 font, no border.
 - FLASH swaps every 32 frames.
-- Bright black shows as black, as PicoVideo's default "photo palette" build does.
+- Mode 3, quad colour: two bits a pixel, DF1 then DF2 in plain linear order, 32 bytes a
+  line each; the four colours (GGGRRRBB) written through `$44` (index) and `$47`.
+- `$42`, Speccy Black: non-zero (the default, as PicoVideo's "photo palette" build)
+  shows bright black as black; 0 shows it dark grey.
+- `$43`: while non-zero, writes to DF1's addresses go to DF2, for 64 columns without
+  moving BASIC.
+- `$44`, `$45`, `$46`: load the 80-column font, eight bytes a character, the index
+  moving on after each byte.
+- `$40`: any non-zero value turns the palette on.
+- All of these go back to their defaults when the 2068 is switched off.
+
+Tested on a 2068 over HDMI on 10 December with `test/2068/pvcompat`: mode 3 with its own
+colours, Speccy Black off and on, 64 columns through `$43`, 80 columns with a new letter
+loaded, and the palette turned on with `$40` = 2.
 
 **Missing here:**
 - **Reading back.** The card only listens, so an `IN` gets nothing from it. On
@@ -73,17 +86,6 @@ version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both so
   The card's data pins go straight to the bus, so answering an `IN` takes driving them
   for the read, which the card has not done so far. That needs checking against the
   card's hardware first.
-- **Mode 3, quad colour:** four colours, two bits a pixel, from DF1 and then DF2 in
-  plain linear order, colours set through `$44` (index) and `$47` (data). The sketch
-  shows only the border in mode 3.
-- **`$42`, Speccy Black.** Here bright black is always black. On PicoVideo it can be
-  switched off, so bright black shows dark grey (the stock build's default).
-- **`$43`, writing DF2 through DF1's addresses** (for 64 columns without moving BASIC).
-- **`$44`, `$45`, `$46`: loading a font** for 80 columns, eight bytes a character,
-  with the address moving on after each byte.
-- **`$40` values other than 0 and 1.** PicoVideo takes any non-zero value as "palette
-  on"; here only bit 0 does (as the ULAplus specification says), though any non-zero
-  value lets `$41` choose the mode on both.
 
 **Different, but no program should notice:**
 - Normal (not BRIGHT) colours: here red and green are at level 4 of 7 and blue 2 of 3.
