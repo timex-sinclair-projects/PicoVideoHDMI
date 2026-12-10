@@ -7,18 +7,18 @@
 - Commit the power-follow changes once they work.
 
 ## Compatibility with PicoVideo
-One goal is to replace the current PicoVideo, so a 2068 program written for it must work
-unchanged. Go through `../picovideo` (firmware, `docs/features.md`, the manual) and
-check each feature here:
-- Ports: FFh, FEh, F4h, Megabank FDh/FCh, ULAplus BF3Bh/FF3Bh, and registers `$40` and
-  `$41` (`$41` = 0 follows port FFh, `$80` forces mode 0, otherwise the low nibble).
-- Extra modes: 3 (quad colour, linear DF1+DF2), 5 (80 columns), 7 (64 columns with
-  attributes).
-- Speccy Black (no bright black).
-- Writing DF2 through the DF1 address range for 64 columns (mirrored memory).
-- The photo palette (`palette_profile.h`, normal colours at about half of BRIGHT).
-- Any other settings PicoVideo keeps, and how a program changes them.
-Write the result into the README, as a list of what matches and what doesn't.
+Checked against PicoVideo 4.6 on 10 December 2026: see "Compatibility with PicoVideo"
+in the README. To close the gaps:
+- Mode 3, quad colour, with its colours in `$47` (index in `$44`).
+- `$42` Speccy Black, switchable; bright black dark grey when it's off.
+- `$43`: writes to DF1's addresses go to DF2.
+- `$44`/`$45`/`$46`: load a font for 80 columns.
+- `$40`: decide whether any non-zero value turns the palette on, as PicoVideo does.
+- Reads (`IN`) from BF3Bh, FF3Bh (including `$7F`, the version), 20h (VSync/HSync) and
+  21h. The card only listens today: first check with the card's hardware that core 1
+  can drive D0–D7 during an `IN` to those ports, and in time.
+- Maybe the photo palette's normal colours (red and green 5 of 7).
+- Test each on a 2068 with a TAP, like `test/2068/df2hicol`.
 
 ## 512x192 mode with 256 colours, two pages
 - 512x192 at one byte per pixel (RGB332), 96 KB a page, two pages (192 KB) for double

@@ -36,6 +36,60 @@ Not tested yet:
 - the Megabank and port F4 paging logic
 - other cards, other 2068s, other displays
 
+## Compatibility with PicoVideo
+
+One goal is to replace PicoVideo, so a program written for it should work here unchanged.
+This compares the sketch with PicoVideo's firmware (`timex-sinclair-projects/picovideo`,
+version 4.6, `SOFTWARE_VER` 46h), checked on 10 December 2026 by reading both sources.
+
+**The same:**
+- Port FFh: modes 0, 1, 2, 6 and 7, and the 64-column colours (BRIGHT off, paper the
+  complement of ink). Mode values with no renderer show DF1 on both.
+- Port FEh border, and port F4h paging away chunks 2 and 3.
+- Megabank: `OUT FDh` selects a register, `OUT FCh` writes OWN2 and OWN3, low byte of the
+  port only, 1–253 means a bank owns the chunk.
+- ULAplus: `BF3Bh` selects, `FF3Bh` writes the 64 palette entries, `$40` and `$41`.
+  `$41` = 0 follows port FFh, `$80` forces mode 0, otherwise its low nibble is the mode.
+  Ink, paper and the four CLUTs from attribute bits 6–7, border from CLUT 0's paper,
+  no FLASH while ULAplus is on.
+- 80 columns (mode 5): 24 rows of 80 characters at 4000h, attributes at 4000h + 1920
+  (4780h), the VGA 8×8 font, no border.
+- FLASH swaps every 32 frames.
+- Bright black shows as black, as PicoVideo's default "photo palette" build does.
+
+**Missing here:**
+- **Reading back.** The card only listens, so an `IN` gets nothing from it. On
+  PicoVideo, reads return:
+  - `BF3Bh`: the register number
+  - `FF3Bh`: the selected palette entry, `$40`, `$41`, `$43`, the font (`$46`), the
+    quad colours (`$47`), the screen copy (`$48`), and the firmware version (`$7F`).
+    Software can use `$7F` to find PicoVideo.
+  - port 20h: VSync and HSync in bits 7 and 6, which lets a program wait for the frame
+  - port 21h: the last byte written to it, a test latch
+
+  The card's data pins go straight to the bus, so answering an `IN` takes driving them
+  for the read, which the card has not done so far. That needs checking against the
+  card's hardware first.
+- **Mode 3, quad colour:** four colours, two bits a pixel, from DF1 and then DF2 in
+  plain linear order, colours set through `$44` (index) and `$47` (data). The sketch
+  shows only the border in mode 3.
+- **`$42`, Speccy Black.** Here bright black is always black. On PicoVideo it can be
+  switched off, so bright black shows dark grey (the stock build's default).
+- **`$43`, writing DF2 through DF1's addresses** (for 64 columns without moving BASIC).
+- **`$44`, `$45`, `$46`: loading a font** for 80 columns, eight bytes a character,
+  with the address moving on after each byte.
+- **`$40` values other than 0 and 1.** PicoVideo takes any non-zero value as "palette
+  on"; here only bit 0 does (as the ULAplus specification says), though any non-zero
+  value lets `$41` choose the mode on both.
+
+**Different, but no program should notice:**
+- Normal (not BRIGHT) colours: here red and green are at level 4 of 7 and blue 2 of 3.
+  PicoVideo's photo palette uses red and green 5 of 7.
+- Mode 9 (`VID_HIRES8`) and ports E0h–E2h: PicoVideo stores bytes written there in
+  mode 9, but has no renderer for it, so it shows DF1, as the sketch does.
+- Port 20h writes: PicoVideo keeps the byte and sets a status bit, but nothing else
+  uses it.
+
 ## Connecting it to a TS2068
 
 The card's ZX81 edge fits positions 4–26 of the 2068's rear connector, which are the
