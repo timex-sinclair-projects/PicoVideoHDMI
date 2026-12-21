@@ -44,7 +44,7 @@ first three are taken here (D0, A0 and the last HSTX pin), so CS1 goes to **GPIO
 
 **What it is for:**
 - Mode 9's pages move out of the RP2350's own SRAM, and there can be many more of them:
-  a 96 KB page is 1/87 of the chip, so the gain is animation and double buffering
+  8 MB holds about 85 pages of 96 KB, so the gain is animation and double buffering
   across many pages.
 - Room for new modes and for what Jon wants to try: tile maps, sprites, fonts, images
   decoded in advance.
@@ -55,13 +55,19 @@ anything new being added:
 - **Ports E0h–E3h.** The address register is 18 bits today (E1h, E2h, E3h bits 0–1).
   E3h's spare bits carry it to 23 bits, which covers 8 MB. A program written for today's
   card writes 0–3 to E3h, so it lands in the same place.
+  **The wrap stays as it is.** Today the address wraps at the end of a 96 KB page,
+  and it is checked against the page only when E3h is written (issue #1). Within
+  today's two pages that must not change: a program that runs off the end of page 1
+  still wraps, rather than running on into page 2. Only addresses that E3h's new bits
+  select reach the rest of the PSRAM, and each page there wraps the same way.
 - **The memory window** (`$52`/`$53`). Memory writes to a chosen 16 KB of the 2068's
   address space are copied into a chosen part of a page. A new register picks which
   8 KB or 16 KB of the PSRAM a window writes into.
 
 **Speed.** The QMI runs the PSRAM in quad mode at up to 133 MHz, or a divided-down
 system clock. That is tens of MB/s when reading through the cache or by DMA, against
-the 7.4 MB/s a 512-byte line costs at 240 lines × 60 Hz. **Measure it on the first
+the 5.9 MB/s mode 9 needs (512 bytes × 192 lines × 60 Hz), or 7.4 MB/s as an upper
+bound if a future mode fills all 240 lines. **Measure it on the first
 board** before planning modes around it.
 
 **Two rules for the firmware:**
@@ -100,18 +106,24 @@ EDID) and HPD (hot-plug detect) between 5 V and 3.3 V. With it, the firmware can
 | 12–19 | HSTX: three TMDS pairs and the clock | 8 |
 | 32 | free | 1 |
 | 33–38 | /MREQ, /IORQ, /RD, /WR, /RESET, /M1 | 6 |
-| 39 | free | 1 |
-| 40 | the Z80 clock (the 2068's power detect) | 1 |
+| 39 | the Z80 clock (the 2068's power detect), moved from GPIO40 | 1 |
+| 40 | free (an ADC pin: 3.3 V signals only) | 1 |
 | 41 | HPD, from the TPD12S016 | 1 |
 | 42, 43 | I²C1: the settings EEPROM | 2 |
 | 44, 45 | DDC (I²C0 SDA/SCL on these pins), through the TPD12S016 | 2 |
-| 46 | the TPD12S016's enable (connector 5 V and level shifters) | 1 |
+| 46 | the TPD12S016's enables, CT_HPD and LS_OE tied together (connector 5 V and level shifters) | 1 |
 | 47 | PSRAM chip select (QMI CS1) | 1 |
 | **Used** | | **46 of 48** |
 
 The bus pins and HSTX are the OpenSpand card's, so the firmware moves over with only
-new pin definitions. GPIO32 and GPIO39 are spare, for test pads or a data-buffer
-enable (open question 2).
+new pin definitions. **The one move is the Z80 clock, from GPIO40 to GPIO39.** On the
+RP2350B, GPIO40–47 are the ADC pins, and they are not 5 V tolerant, so the 2068's
+5 V clock must not reach them. GPIO39 is the highest 5 V-tolerant pin, so the clock
+goes there; the firmware's `host_clock_running()` reads bit 7 of `gpio_hi_in`
+instead of bit 8. (If the OpenSpand card wires the clock straight to GPIO40, it runs
+that pin out of spec today; check its schematic.) Everything on GPIO40–47 is now a
+3.3 V signal. GPIO32 and GPIO40 are spare, for test pads or a data-buffer enable
+(open question 2); only GPIO32 may take a 5 V signal.
 
 ## Parts (JLCPCB, 2026-12-21)
 
@@ -149,7 +161,8 @@ the Megabank's power sheet, which is built the same way.
 
 ## Firmware changes
 
-1. Pin definitions for the new board (most stay the same as the OpenSpand card's).
+1. Pin definitions for the new board (most stay the same as the OpenSpand card's;
+   the Z80 clock moves from GPIO40 to GPIO39).
 2. Set up the PSRAM on QMI CS1 at start-up, with a quick size and pattern test shown on
    the status line.
 3. Move mode 9's pages into the PSRAM, with DMA prefetch into line buffers. Re-measure
@@ -166,9 +179,10 @@ compatibility list changes.
 1. **Form factor:** the extender card with gold fingers, or the rear connector like
    the OpenSpand card?
 2. **Bus buffers or not.** The OpenSpand card reads the 5 V bus directly, because
-   GPIO0–39 are 5 V tolerant while the chip is powered. It works, but the 2068's 5 V
-   is then on the pins whenever the board is unpowered, which can't happen when it
-   is powered from the bus. 74LVC245 buffers (as on the Megabank) would cost about
+   GPIO0–39 are 5 V tolerant while the chip is powered. It works, but only while the
+   RP2354B's 3.3 V supply is up. At power-on the 2068's bus signals reach 5 V before
+   the board's regulator has brought 3.3 V up, and for that moment the pins see 5 V
+   with the chip unpowered, which is outside the data sheet. 74LVC245 buffers (as on the Megabank) would cost about
    $0.40 and two pins (an enable and the `IN` answer's direction), and would protect
    the RP2354B. The firmware would need no change.
 3. **HSTX resistors:** 270 Ω is the DVI-board habit. An HDMI analyser, or at least a
