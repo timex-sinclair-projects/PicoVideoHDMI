@@ -8,9 +8,9 @@ and Megabank card. It is built with the Megabank's script pipeline
 renamed `pvhdmi`.
 
 **Routed:** all 151 nets, DRC clean (0 violations, 0 unconnected), ERC clean but
-for one expected warning (below). 1,350 tracks and 298 vias: 1.91 m of top
-copper, 1.80 m of bottom; In1 is solid ground and In2 solid +3V3. Freerouting
-closed it on the first attempt, about 5 minutes, once the HSTX lines were
+for one expected warning (below). 1,369 tracks and 308 vias: 1.83 m of top
+copper, 1.88 m of bottom; In1 is solid ground and In2 solid +3V3. Freerouting
+closes it on the first attempt, about 6 minutes, with the HDMI lines
 pre-routed. Every BOM line has an LCSC number (`fab/jlcpcb/`).
 
 ![Top](renders/top.png)
@@ -74,8 +74,8 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
   their crystal, DVDD and fan-out pre-routes carry over unchanged. The proposal
   had the chip moving towards the HDMI receptacle; that would have meant redoing
   those pre-routes. The cost is longer HSTX lines, about 55 mm. At 640 x 480 the
-  TMDS bit rate is 252 Mbit/s, so that length is not a problem in itself; how they
-  are routed is (Next, item 1).
+  TMDS bit rate is 252 Mbit/s, so that length is not a problem in itself; they
+  are routed by hand (below).
 - **U21, the PSRAM, takes the Megabank's flash position** by the chip's QSPI pins.
   The RP2354B's own flash is on QSPI CS0 inside the package; U21 shares the QSPI
   pins on CS1 (GPIO47), as v3's optional U22 does.
@@ -92,8 +92,17 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
   diagonally across the bus lines leaving the chip's east side, and three runs
   of three attempts each left one to four bus nets open. Each line is 57.3-58.0 mm, and
   each pair matches within 0.2 mm.
-- **R41-R48 are stacked D2+ at the top,** U40's order, so the bundle arrives
-  without a crossing.
+- **R41-R48 are stacked D2+ at the top,** U40's and J2's order, so neither
+  side of them needs a crossing.
+- **The TMDS side is routed by hand too:** each line drops to the bottom layer
+  beside its resistor, runs under U40, comes up beside its clamp pin (two
+  staggered via columns), touches the pad and runs straight into J2. U40 sits
+  level with J2 (y 20.1) so that last stretch jogs 0.43 mm at most. J2's four
+  shield pins get ground vias behind the pad row, under the connector body;
+  U40's GND pins 14 and 19 and VCCA pin 24 get their vias too.
+- **HDMI lengths,** pin to pin: 76.4-78.8 mm, two vias each way. Each pair
+  matches within 1.5 mm (about 10 ps, a quarter of a percent of a bit at
+  252 Mbit/s): CK 0.9, D0 0.9, D1 1.5, D2 0.5 mm.
 
 ### The ERC warning
 
@@ -102,18 +111,14 @@ input tied to ground. That is the intent.
 
 ## Next
 
-1. **Route the TMDS side by hand too** (R41-R48 to U40 and J2, in `preroute.py`).
-   Freerouting still routes it as separate nets: the lines are 18.7-26.9 mm,
-   and the clock pair is 7 mm apart in length (about 45 ps, 1% of a bit at
-   252 Mbit/s). That is harmless at 640 x 480, but cheap to tidy.
-2. **Check the HDMI-019S footprint against SOFNG's drawing.** It is converted from
+1. **Check the HDMI-019S footprint against SOFNG's drawing.** It is converted from
    EasyEDA's; the front face is assumed to be 8.02 mm from the pad origin.
-3. **Check the TPD12S016's TMDS pin order** (15-23) against TI's drawing. TI's
+2. **Check the TPD12S016's TMDS pin order** (15-23) against TI's drawing. TI's
    text lists them as one group; the order here is EasyEDA's. The clamps are
    symmetric, so a mistake only costs routing.
-4. **Check the RP2354B's QSPI pins** for a second device on CS1 in the RP2354
+3. **Check the RP2354B's QSPI pins** for a second device on CS1 in the RP2354
    datasheet.
-5. **The TPD12S016 is not recommended for new designs** at TI. Its successors,
+4. **The TPD12S016 is not recommended for new designs** at TI. Its successors,
    the TPD12S520 and TPD12S521 (TSSOP-38), had 193 and 474 in stock at JLCPCB on
    2026-12-21, against 4,387 for the TPD12S016.
 
@@ -139,7 +144,7 @@ python3 scripts/gen_symbols.py                       # project symbols, HDMI foo
 for s in interface mcu video power; do python3 scripts/gen_$s.py; done
 PY=/Applications/KiCad/KiCad.app/Contents/Frameworks/Python.framework/Versions/Current/bin/python3
 $PY scripts/gen_layout.py                            # skeleton, netlist, placement, planes (discards routing)
-$PY scripts/preroute.py                              # the core's and the HSTX bundle's locked pre-routes
+$PY scripts/preroute.py                              # the core's and the HDMI lines' locked pre-routes
 ```
 
 Regenerating a sheet overwrites hand edits; once a sheet is edited in KiCad,

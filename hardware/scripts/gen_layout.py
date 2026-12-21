@@ -88,7 +88,7 @@ P["R50"], P["R51"] = (52.5, 9.0, 0), (52.5, 11.0, 0)
 # the same way (R48, D2+, at the top): the HSTX bundle from the RP2354B (preroute.py) then
 # reaches them without a crossing.
 P["J2"] = (121.98, 21.5, 90)
-P["U40"] = (110.0, 21.0, 0)
+P["U40"] = (110.0, 20.1, 0)     # TMDS pins level with J2's, so the clamp-to-connector runs are near straight
 P["C41"], P["C42"], P["C43"] = (105.0, 27.0, 90), (108.0, 28.6, 0), (113.5, 28.6, 0)
 P["R49"] = (105.0, 13.0, 90)
 for k in range(8):

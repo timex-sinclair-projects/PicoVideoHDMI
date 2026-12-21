@@ -14,8 +14,8 @@ pins 10 and 32. U23's two VIN pins are linked under its body; its input cap C40
 and ground each get a plane via.
 
 Also fixed here: the DVDD spine and supply links under the RP2350B, the fan of its
-bottom pad row, the via fan of U1's Z80-side address pins, and the HSTX bundle from that fan
-to R41-R48 on the bottom layer. Copied from the Megabank without
+bottom pad row, the via fan of U1's Z80-side address pins, the HSTX bundle from that fan
+to R41-R48 on the bottom layer, and the TMDS lines on through U40's clamps to J2. Copied from the Megabank without
 its PSRAM's BGA fan-out (this board's PSRAM is an SOIC-8 on QSPI).
 """
 import math, os, sys
@@ -135,6 +135,47 @@ def main():
             fails.append((name + " bundle", (fan[name], YV)))
         via(name, XVIA, yr)
         route(name, [(XVIA, yr), (XPAD, yr)], 0.2)
+    # ---- TMDS: R41-R48 through U40's clamps to J2 ---------------------------------------
+    # The order (D2+ at the top) is the same at the resistors, U40's east pins and J2, so no
+    # two lines cross: each drops to the bottom layer by its resistor, converges under U40,
+    # comes up beside its U40 pin (two staggered via columns: 0.65 mm pitch is too tight for
+    # one), touches the clamp pad and runs straight into J2. U40 sits level with J2, so the
+    # last stretch jogs 0.43 mm at most. J2's shield pins between the pairs, and U40's
+    # in-between GND and VCCA pins, get their vias here, so nothing is boxed in.
+    pad = lambda ref, num: next(p_ for p_ in B.b.FindFootprintByReference(ref).Pads() if p_.GetNumber() == num)
+    pos = lambda p_: (pcbnew.ToMM(p_.GetPosition().x), pcbnew.ToMM(p_.GetPosition().y))
+    clamp = {"TMDS_D2_P": "23", "TMDS_D2_N": "22", "TMDS_D1_P": "21", "TMDS_D1_N": "20",
+             "TMDS_D0_P": "18", "TMDS_D0_N": "17", "TMDS_CK_P": "16", "TMDS_CK_N": "15"}
+    conn = {"TMDS_D2_P": "1", "TMDS_D2_N": "3", "TMDS_D1_P": "4", "TMDS_D1_N": "6",
+            "TMDS_D0_P": "7", "TMDS_D0_N": "9", "TMDS_CK_P": "10", "TMDS_CK_N": "12"}
+    XRV, COLS, XJOG = 102.6, (114.4, 115.5), 116.2
+    for i, hs in enumerate(order):                            # the HSTX order: D2+ first
+        name = hs.replace("HSTX", "TMDS")
+        xr, yr = pos(pad(f"R{48 - i}", "2"))                  # R48 (D2+) at the top
+        xu, yu = pos(pad("U40", clamp[name]))
+        xj, yj = pos(pad("J2", conn[name]))
+        xv = COLS[(i + (i >= 4)) % 2]                         # pin 19 (GND, column 0) takes a slot between D1- and D0+
+        route(name, [(xr, yr), (XRV, yr)], 0.2)
+        via(name, XRV, yr)
+        d = abs(yu - yr)
+        if not B.polyline([(XRV, yr), (XRV + d, yu), (xv, yu)], net(name), Bc, 0.2):
+            fails.append((name + " under U40", (XRV, yr)))
+        via(name, xv, yu)
+        dj = abs(yj - yu)
+        route(name, [(xu, yu), (xv, yu), (XJOG, yu), (XJOG + dj, yj), (xj, yj)], 0.2)
+    for num in ("2", "5", "8", "11"):                         # J2's shields: a via behind each pad, under the body
+        x, y = pos(pad("J2", num))
+        route("GND", [(x, y), (120.1, y)], 0.2)
+        via("GND", 120.1, y)
+    x, y = pos(pad("U40", "19"))                              # GND between the D1 and D0 clamps
+    route("GND", [(x, y), (COLS[0], y)], 0.2)
+    via("GND", COLS[0], y)
+    x, y = pos(pad("U40", "14"))                              # GND below CK-
+    route("GND", [(x, y), (115.0, y + 0.1)], 0.2)
+    via("GND", 115.0, y + 0.1)
+    x, y = pos(pad("U40", "24"))                              # VCCA above D2+
+    route("+3V3", [(x, y), (114.9, y)], 0.2)
+    via("+3V3", 114.9, y)
     # supply pins 24/29 (linked under the package above): on v3 pin 29 dropped into the lanes of
     # pads 27/28, spare there, to a via. Here (as on the Megabank) 27/28 are in use, BA10 and BA11, so the link
     # carries on under the package, between the pad row and the DVDD spine, to pin 15, whose fan
