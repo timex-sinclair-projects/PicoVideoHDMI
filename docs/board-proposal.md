@@ -171,23 +171,25 @@ spare, for a test pad or for /RFSH or /INT through U4's spare slot later.
 | Function | Part | LCSC | Stock | Unit price |
 |---|---|---|---|---|
 | Controller | **RP2354B** (QFN-80, 2 MB flash inside) | C39843328 | 4,718 | $1.51 |
-| PSRAM, 8 MB QSPI | **APS6404L-3SQR-SN** (SOP-8) | C5333729 | 1,360 | $3.92 |
+| PSRAM, 8 MB QSPI | **APS6404L-3SQR-SN** (SOP-8) | C5333729 | 1,346 | $3.92 |
 | PSRAM, alternate | LY68L6400SLIT (same pinout) | C261881 | 553 | $1.86 |
-| Core supply, 1.2 V | ME6211C12M5G-N (SOT-23-5), as on the Megabank and OpenSpand | C236672 | 23,816 | $0.06 |
-| Crystal, 12 MHz | X322512MSB4SI (basic part, no loading fee) | C9002 | 389,035 | $0.09 |
-| HDMI receptacle, right angle | HDMI-019S; or BOOMELE HDMI-001 (C138388, 8,737 in stock) | C111617 | 9,416 | $0.26 |
+| Core supply, 1.2 V | ME6211C12M5G-N (SOT-23-5), as on the Megabank and OpenSpand | C236672 | 23,825 | $0.06 |
+| Crystal, 12 MHz | X322512MSB4SI (basic part, no loading fee) | C9002 | 389,065 | $0.09 |
+| HDMI receptacle, right angle | HDMI-019S; or BOOMELE HDMI-001 (C138388, 8,737 in stock, $0.24) | C111617 | 9,416 | $0.26 |
 | HDMI ESD, DDC/HPD shift, 5 V switch | TPD12S016PWR (TSSOP-24) | C201665 | 4,387 | $0.87 |
-| ESD, alternate (no level shift) | 2 × RClamp0524P | C40960 | 119,805 | $0.06 |
+| ESD, alternate (no level shift) | 2 × RClamp0524P | C40960 | 115,269 | $0.06 |
 | Bus buffers | 4 × 74LVC245APW,118 (TSSOP-20), as on the Megabank | C6082 | 155,406 | $0.19 |
 | NOR gate, data-buffer enable | Nexperia 74LVC1G02GW,125 (TSSOP-5, the SOT-353 footprint), the same maker as the buffers | C353856 | 6,810 | $0.08 |
 | USB-C receptacle | HRO TYPE-C-31-M-12, as on the Megabank and v3 | C165948 | 205,785 | $0.19 |
 | 5 V diode-OR (edge and USB) | 2 × SS34 (basic part, no loading fee) | C8678 | 3,672,014 | $0.03 |
 | 3.3 V regulator | TLV1117LV33DCYR (SOT-223), as on the Megabank | C15578 | 9,860 | $0.40 |
-| HSTX series resistors | 8 × 270 Ω, 0603 (basic) | | | |
-| Settings EEPROM | 24C32, I²C, as on the OpenSpand card | | | |
+| HSTX series resistors | 8 × 270 Ω, 0603, UNI-ROYAL 0603WAF2700T5E (basic) | C22966 | 625,704 | $0.0016 |
+| Settings EEPROM | 24C32, I²C, as on the OpenSpand card: Microchip AT24C32D-SSHM-T (SOIC-8, 1.7–5.5 V) | C60583 | 31,541 | $0.32 |
 
 All but the crystal, the SS34s and the resistors are extended parts, at a $3 loading
-fee each. Stock and single-unit prices for every row were checked on 2026-12-21. The
+fee each. Every LCSC number, stock count and single-unit price was checked on
+JLCPCB's parts pages on 2026-12-21. The EEPROM is a pick, not the OpenSpand card's
+own part, which was not checked; any 24C32 at the same I²C address works. The
 power sheet (USB-C, the SS34 diode-OR of edge 5 V and
 VBUS, the TLV1117 and the ME6211 for DVDD) is copied from the Megabank's.
 
