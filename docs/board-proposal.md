@@ -123,7 +123,7 @@ own ports, so U3 is set up for that:
 - U3's A side faces the board and its B side the bus, so DIR high drives the bus.
   DIR comes from one GPIO, `ANS`, which a 10 kΩ pull-down holds low (bus to board)
   through reset and whenever the chip is unpowered.
-- /OE comes from a **74LVC1G02** NOR gate fed by the buffered /RD (`BRD`) and `ANS`.
+- /OE comes from a **74LVC1G02GW** NOR gate (C353856) fed by the buffered /RD (`BRD`) and `ANS`.
   Whenever /RD is high the buffer is on, bus to board, so the data of every write is
   already on the GPIOs before /WR falls, as it is on today's card. While the Z80
   reads from anything else, /RD is low and `ANS` is low, so the buffer is off and
@@ -179,7 +179,7 @@ spare, for a test pad or for /RFSH or /INT through U4's spare slot later.
 | HDMI ESD, DDC/HPD shift, 5 V switch | TPD12S016PWR (TSSOP-24) | C201665 | 4,387 | $0.87 |
 | ESD, alternate (no level shift) | 2 × RClamp0524P | C40960 | 119,805 | $0.06 |
 | Bus buffers | 4 × 74LVC245APW,118 (TSSOP-20), as on the Megabank | C6082 | | |
-| NOR gate, data-buffer enable | 74LVC1G02 (SOT-353); LCSC number to look up | | | |
+| NOR gate, data-buffer enable | Nexperia 74LVC1G02GW,125 (TSSOP-5, the SOT-353 footprint), the same maker as the buffers | C353856 | 6,810 | $0.08 |
 | USB-C receptacle | HRO TYPE-C-31-M-12, as on the Megabank and v3 | C165948 | | |
 | 5 V diode-OR (edge and USB) | 2 × SS34 | C8678 | | |
 | 3.3 V regulator | TLV1117LV33DCYR, as on the Megabank | C15578 | | |
