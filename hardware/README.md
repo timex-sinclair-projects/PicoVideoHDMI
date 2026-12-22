@@ -51,7 +51,7 @@ and standoffs:
 TPD12S521) and the HDMI receptacle's footprint,
 `lib/pvhdmi.pretty/HDMI_A_SOFNG_HDMI-019S`, from SOFNG's recommended PCB layout
 (the HDMI-019S datasheet, page 2; checked 2026-12-21): 19 pads 0.30 x 2.60 mm at
-0.5 mm pitch, centred 0.76 mm behind the rear shell slots; plated slots 0.9 x 2.7 mm
+0.5 mm pitch, centered 0.76 mm behind the rear shell slots; plated slots 0.9 x 2.7 mm
 (rear) and 0.9 x 1.70 mm (front), 14.50 mm across and 6.0 mm front to back; the
 front slots 4.55 mm from the connector edge, which is on the board edge. EasyEDA's
 footprint, the first version, had 0.25 x 1.6 mm pads 0.11 mm too far back, 2.1 mm
@@ -91,8 +91,8 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
 ### Decisions taken here
 
 - **The core stays where v3 and the Megabank put it** (U20 at (62, 26), 90°), so
-  their crystal, DVDD and fan-out pre-routes carry over unchanged. The proposal
-  had the chip moving towards the HDMI receptacle; that would have meant redoing
+  their crystal, DVDD and fan-out pre-routes carry over unchanged. The first
+  proposal moved the chip towards the HDMI receptacle; that would have meant redoing
   those pre-routes. The cost is longer HSTX lines, about 55 mm. At 640 x 480 the
   TMDS bit rate is 252 Mbit/s, so that length is not a problem in itself; they
   are routed by hand (below).
