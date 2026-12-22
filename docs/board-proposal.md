@@ -101,9 +101,15 @@ The first proposal kept the pairs short and on one layer. In the design they are
 75–76 mm from chip to connector, because the RP2354B stays where the family has it (see
 Board, below): about 58 mm on the bottom layer to the resistors, then 18 mm on the top
 layer, with two vias a line. The two lines of each pair run side by side and match
-within 0.5 mm. The tracks are 0.2 mm wide and 0.2 mm apart; their impedance has not been
-calculated for JLCPCB's stack-up, so it is not a confirmed 100 Ω. At 252 Mbit/s a line
-this should be forgiving, but it is one more reason to check the eye.
+within 0.5 mm. The tracks are 0.2 mm wide and 0.2 mm apart. On
+JLCPCB's JLC04161H-7628 stack-up (0.2104 mm from the outer copper to the planes) that
+calculates to 100–101 Ω a pair on the bottom layer. The top layer's 18 mm is higher: up to
+130 Ω where the lines fan in from the resistors, and 122–123 Ω from the TPD12S521 to the
+connector, whose pin order puts a ground track between the two lines of each pair. A
+simulation at 252 Mbit/s a line shows no meaningful difference from a uniform 100 Ω, so
+neither needs changing. It assumed the chip's drive strength and the stray capacitances,
+and left out the vias and cable loss, so the first board still has to be tried on real
+displays (open question 1).
 
 A **TPD12S521** sits between the RP2350 and the connector. It protects the four pairs
 from ESD (each line runs straight through it, in the connector's pin order) and feeds

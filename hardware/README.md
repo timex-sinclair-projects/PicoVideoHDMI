@@ -128,6 +128,11 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
   connector body.
 - **HDMI lengths,** chip to connector: 75.0-76.3 mm, two vias each. The pairs match
   within 0.5 mm (D2 0.44, the others 0.05), about 3 ps.
+- **HDMI impedance,** calculated 2026-12-21 with a 2D field solver for JLC04161H-7628
+  (0.2104 mm prepreg, Dk 4.4, solder mask included): the HSTX bundle is 100-101 ohms a
+  pair, the fan from the resistors up to 130, and U40 to J2 122-123, where a ground track
+  runs between the two lines of each pair. The last two are 18 mm, 0.1 ns, against a 4 ns
+  bit, so they are left as they are. Order that stack-up.
 - **DDC and HPD cross under the TMDS lines** by hand, on the bottom layer west of U40:
   U40 has those pins below its TMDS rows, and the chip sends them along the top.
 - **The bus strobes and /CLK are routed by hand** from the chip's top row to U4, on
