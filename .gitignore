@@ -4,3 +4,18 @@ build/
 *.bin
 *.map
 .DS_Store
+# KiCad (hardware/)
+*-backups/
+*.kicad_prl
+*.lck
+~*.lck
+_autosave-*
+fp-info-cache
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.bak
+hardware/fab/jlcpcb/gerbers/
+hardware/fab/route/
+hardware/*.rpt
+hardware/*.json
+__pycache__/
