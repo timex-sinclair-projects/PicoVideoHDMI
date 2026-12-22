@@ -8,14 +8,18 @@ and Megabank card. It is built with the Megabank's script pipeline
 renamed `pvhdmi`.
 
 **Routed:** all 119 nets with two or more pads, DRC clean (0 violations, 0 unconnected), ERC clean but
-for one expected warning (below). 1,263 tracks and 260 vias: 2.20 m of top
-copper, 1.57 m of bottom; In1 is solid ground and In2 solid +3V3. Freerouting
-closed it on the first attempt, in under 4 minutes, with the HDMI lines and
-the bus strobes pre-routed. Every BOM line has an LCSC number (`fab/jlcpcb/`).
+for one expected warning (below). 1,214 tracks and 275 vias: 2.18 m of top
+copper, 1.52 m of bottom; In1 is solid ground and In2 solid +3V3. Freerouting
+closed it on the first attempt, in under 4 minutes, with the HDMI lines,
+the USB pair and the bus strobes pre-routed. Every BOM line has an LCSC number (`fab/jlcpcb/`).
 
 ![Top](renders/top.png)
 
 ![Bottom, seen from underneath](renders/bottom.png)
+
+![The back, with its silkscreen](renders/back-3d.png)
+
+![The front, with its silkscreen](renders/front-3d.png)
 
 ## Form factor
 
@@ -132,6 +136,18 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
   two to four of them stayed open in each attempt. Spare GPIO39 is among them and ends on TP4,
   above U4.
 
+- **The USB pair is routed by hand,** side by side from R26/R27 to J1: 88.9 and
+  93.2 mm, two vias each. It runs on the bottom layer under the chip and the strobes,
+  1.6 mm clear of the HSTX bundle, and crosses that bundle's northward run on the top
+  layer. J1's CC resistors, R24 and R25, each sit level with their own pin so the pair
+  passes between them.
+- **No vias on the tongue:** a rule area keeps them off it, since the 2068's contacts
+  slide over it. Freerouting once put one between two fingers, which DRC passed.
+- **Silkscreen** (`silk.py`): the front has labels for the connectors, buttons and test
+  pads, pin 1 marks, the diodes' outlines and the end fingers' numbers. Reference
+  designators are on F.Fab only. The back has "TS-Pico v3" (`BACK_TITLE`) and the
+  Timex Sinclair logo (`art/`); its light parts are ink, so it needs a dark mask.
+
 ### The ERC warning
 
 `U4 pin 18 (tri-state) and U3 pin 10 (power input)`: U4's spare channel has its
@@ -142,10 +158,6 @@ input tied to ground. That is the intent.
 1. **U40's stock is thin:** 474 TPD12S521DBTR at JLCPCB on 2026-12-21. Re-check at
    order time. The TPD12S016 design (TSSOP-24, 4,387 in stock, but not recommended
    for new designs) is in the git history if it runs out.
-2. **The USB data lines run apart** between J1 and R26/R27: Freerouting took one
-   along the top of the board and the other past U4 and U2 (102 and 116 mm). That is
-   about 90 ps at 12 Mbit/s full speed, a tenth of a percent of a bit, so it should
-   work, but they are better side by side for noise. Route them by hand as a pair.
 
 ## Routing
 

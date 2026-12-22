@@ -200,6 +200,28 @@ def main():
             tail = [(xc, ye)]
         route(name, [(x, y), (x, yt), (x + yt - yr, yr), (xc - 0.6, yr), (xc, yr + 0.6)] + tail, 0.15)
 
+    # ---- USB pair: R26/R27 to J1 ----------------------------------------------------------
+    # D+ and D- side by side (0.2 mm tracks, 0.4 mm pitch) all the way; Freerouting ran them at
+    # opposite ends of the board. South from the resistors with D- outside, which puts them
+    # in J1's order; east on the bottom layer between the RP2354B's pads and its fan vias,
+    # under the strobes and 1.6 mm clear of the HSTX bundle; up at x = 91.6 to cross the
+    # bundle's northward run on the top layer, below D2 and between R24 and R25 into J1. There
+    # D+ joins its two pads in front of the row and D- behind it.
+    def usb(name, layer, pts):
+        if not B.polyline(pts, net(name), layer, 0.2):
+            fails.append((name + " pair", pts[0]))
+    usb("USB_DP_C", F, [(46.77, 26.3), (46.77, 28.0)])
+    usb("USB_DM_C", F, [(46.77, 23.7), (46.37, 23.7), (46.0, 24.07), (46.0, 28.0)])
+    via("USB_DP_C", 46.77, 28.0); via("USB_DM_C", 46.0, 28.0)
+    usb("USB_DP_C", Bc, [(46.77, 28.0), (46.77, 31.0), (49.67, 33.9), (91.25, 33.9), (91.6, 33.55)])
+    usb("USB_DM_C", Bc, [(46.0, 28.0), (46.37, 28.37), (46.37, 31.166), (49.504, 34.3), (91.6, 34.3)])
+    via("USB_DP_C", 91.6, 33.55); via("USB_DM_C", 91.6, 34.3)
+    usb("USB_DP_C", F, [(91.6, 33.55), (91.95, 33.9), (100.6, 33.9), (111.4, 44.7), (113.9, 44.7), (114.25, 44.35),
+                        (121.4, 44.35), (121.5, 44.25), (121.7, 44.25), (122.755, 44.25)])
+    usb("USB_DP_C", F, [(121.7, 44.25), (121.7, 43.25), (122.755, 43.25)])
+    usb("USB_DM_C", F, [(91.6, 34.3), (100.434, 34.3), (111.234, 45.1), (114.066, 45.1), (114.416, 44.75), (122.755, 44.75)])
+    usb("USB_DM_C", F, [(122.755, 44.75), (123.55, 44.75), (123.72, 44.58), (123.72, 43.92), (123.55, 43.75), (122.755, 43.75)])
+
     # supply pins 24/29 (linked under the package above): on v3 pin 29 dropped into the lanes of
     # pads 27/28, spare there, to a via. Here (as on the Megabank) 27/28 are in use, BA10 and BA11, so the link
     # carries on under the package, between the pad row and the DVDD spine, to pin 15, whose fan

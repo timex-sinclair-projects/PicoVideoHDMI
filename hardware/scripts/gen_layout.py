@@ -76,9 +76,8 @@ P["R27"], P["R26"] = (47.6, 23.7, 0), (47.6, 26.3, 0)
 P["SW3"], P["SW4"] = (72.4, 4, 0), (85.1, 4, 0)
 P["R22"], P["R23"] = (72, 9.5, 0), (78.5, 9.5, 0)
 P["TP1"], P["TP2"], P["TP3"] = (40, 30.5, 0), (40, 33.5, 0), (40, 36.5, 0)
-# spare GPIO39 on a pad, labelled on silk: above U4, at the end of its lane among the strobes
+# spare GPIO39 on a pad (silk.py labels it): above U4, at the end of its lane among the strobes
 P["TP4"] = (82.2, 43.5, 0)
-SILK_LABELS = {"TP4": "GP39"}
 # settings EEPROM above the PSRAM, by GPIO42/43 (top row of the chip)
 P["U41"], P["C44"] = (47, 9.5, 0), (42, 9.5, 90)
 P["R50"], P["R51"] = (52.5, 9.0, 0), (52.5, 11.0, 0)
@@ -104,7 +103,9 @@ for k in range(8):
     P[f"R{41 + k}"] = (100.5, 15.4 + 1.6 * (7 - k), 0)
 # USB-C as on v3 and the Megabank, mirrored to the right edge; VBUS's diode beside it
 P["J1"] = (126.8, 44, 90)
-P["R24"], P["R25"] = (118.5, 41.5, 90), (118.5, 46.5, 90)
+# CC pull-downs, each level with its own pin (CC1 at y 45.25, CC2 at 42.25), so the USB pair
+# passes between them (preroute.py)
+P["R24"], P["R25"] = (118.5, 46.5, 270), (118.5, 41.5, 90)
 P["D2"] = (112.5, 41.0, 90)
 
 # ---- power: the edge supply's diode and the 3.3 V LDO top left --------------------------
@@ -201,12 +202,6 @@ def main():
             print("unplaced (parked):", ref)
         fp.SetPosition(mm(x, y))
         fp.SetOrientationDegrees(rot)
-        if ref in SILK_LABELS:                 # a footprint text, so silk.py keeps designators off it
-            t = pcbnew.PCB_TEXT(fp)
-            t.SetText(SILK_LABELS[ref]); t.SetLayer(pcbnew.F_SilkS)
-            t.SetTextSize(pcbnew.VECTOR2I(pcbnew.FromMM(0.8), pcbnew.FromMM(0.8))); t.SetTextThickness(pcbnew.FromMM(0.15))
-            t.SetPosition(mm(x - 2.6, y))
-            fp.Add(t)
         board.Add(fp)
         fps[ref] = fp
 
@@ -259,6 +254,18 @@ def main():
         for x, y in ((cx - 1.3, cy - 1.3), (cx + 1.3, cy - 1.3), (cx + 1.3, cy + 1.3), (cx - 1.3, cy + 1.3)):
             kop.Append(pcbnew.FromMM(x), pcbnew.FromMM(y))
         board.Add(ko)
+
+    # the tongue: no vias, the connector's contacts slide over it (Freerouting once put one
+    # between two fingers, which DRC passes). Tracks may still join the fingers.
+    ko = pcbnew.ZONE(board)
+    ko.SetIsRuleArea(True); ko.SetDoNotAllowTracks(False); ko.SetDoNotAllowVias(True)
+    ko.SetDoNotAllowPads(False); ko.SetDoNotAllowFootprints(False); ko.SetDoNotAllowZoneFills(False)
+    ls = pcbnew.LSET(); ls.AddLayer(pcbnew.F_Cu); ls.AddLayer(pcbnew.B_Cu)
+    ko.SetLayerSet(ls); ko.SetZoneName("tongue_no_vias")
+    kop = ko.Outline(); kop.NewOutline()
+    for x, y in ((18.4, BODY_H), (102.2, BODY_H), (102.2, BODY_H + 8.3), (18.4, BODY_H + 8.3)):
+        kop.Append(pcbnew.FromMM(x), pcbnew.FromMM(y))
+    board.Add(ko)
 
     # zones: GND on In1.Cu, +3V3 on In2.Cu, covering the body and the tongue
     body_h = BODY_H
