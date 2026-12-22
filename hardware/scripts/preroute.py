@@ -15,7 +15,7 @@ and ground each get a plane via.
 
 Also fixed here: the DVDD spine and supply links under the RP2350B, the fan of its
 bottom pad row, the via fan of U1's Z80-side address pins, the HSTX bundle from that fan
-to R41-R48 on the bottom layer, and the TMDS lines on through U40's clamps to J2. Copied from the Megabank without
+to R41-R48 on the bottom layer, and the TMDS lines straight through U40 into J2. Copied from the Megabank without
 its PSRAM's BGA fan-out (this board's PSRAM is an SOIC-8 on QSPI).
 """
 import math, os, sys
@@ -135,47 +135,71 @@ def main():
             fails.append((name + " bundle", (fan[name], YV)))
         via(name, XVIA, yr)
         route(name, [(XVIA, yr), (XPAD, yr)], 0.2)
-    # ---- TMDS: R41-R48 through U40's clamps to J2 ---------------------------------------
-    # The order (D2+ at the top) is the same at the resistors, U40's east pins and J2, so no
-    # two lines cross: each drops to the bottom layer by its resistor, converges under U40,
-    # comes up beside its U40 pin (two staggered via columns: 0.65 mm pitch is too tight for
-    # one), touches the clamp pad and runs straight into J2. U40 sits level with J2, so the
-    # last stretch jogs 0.43 mm at most. J2's shield pins between the pairs, and U40's
-    # in-between GND and VCCA pins, get their vias here, so nothing is boxed in.
+    # ---- TMDS: R41-R48 straight through U40 (TPD12S521) into J2 -------------------------
+    # U40's pin rows are at J2's pitch and in its order, and level with it, so from U40's
+    # west pins on, each TMDS line is one straight track: across under the package (TI:
+    # each line's two pins "must be connected together inline on the PCB"), out of the
+    # east pin and into J2. The ground rows between the pairs do the same, from U40's
+    # west ground pin to J2's shield pin, with a via behind J2. West of U40 the lines fan
+    # in from the resistors (1.6 mm pitch) to its pins (0.5 mm): a 45-degree jog each,
+    # all starting at the same x, in the same order, so none cross. All on the top layer:
+    # no vias on the TMDS lines between the resistors and the connector.
     pad = lambda ref, num: next(p_ for p_ in B.b.FindFootprintByReference(ref).Pads() if p_.GetNumber() == num)
     pos = lambda p_: (pcbnew.ToMM(p_.GetPosition().x), pcbnew.ToMM(p_.GetPosition().y))
-    clamp = {"TMDS_D2_P": "23", "TMDS_D2_N": "22", "TMDS_D1_P": "21", "TMDS_D1_N": "20",
-             "TMDS_D0_P": "18", "TMDS_D0_N": "17", "TMDS_CK_P": "16", "TMDS_CK_N": "15"}
-    conn = {"TMDS_D2_P": "1", "TMDS_D2_N": "3", "TMDS_D1_P": "4", "TMDS_D1_N": "6",
-            "TMDS_D0_P": "7", "TMDS_D0_N": "9", "TMDS_CK_P": "10", "TMDS_CK_N": "12"}
-    XRV, COLS, XJOG = 102.6, (114.4, 115.5), 116.2
+    thru = {"TMDS_D2_P": ("4", "35", "1"), "TMDS_D2_N": ("6", "33", "3"), "TMDS_D1_P": ("7", "32", "4"),
+            "TMDS_D1_N": ("9", "30", "6"), "TMDS_D0_P": ("10", "29", "7"), "TMDS_D0_N": ("12", "27", "9"),
+            "TMDS_CK_P": ("13", "26", "10"), "TMDS_CK_N": ("15", "24", "12")}      # U40 west, U40 east, J2
+    XFAN = 102.2
     for i, hs in enumerate(order):                            # the HSTX order: D2+ first
         name = hs.replace("HSTX", "TMDS")
+        w, e, j = thru[name]
         xr, yr = pos(pad(f"R{48 - i}", "2"))                  # R48 (D2+) at the top
-        xu, yu = pos(pad("U40", clamp[name]))
-        xj, yj = pos(pad("J2", conn[name]))
-        xv = COLS[(i + (i >= 4)) % 2]                         # pin 19 (GND, column 0) takes a slot between D1- and D0+
-        route(name, [(xr, yr), (XRV, yr)], 0.2)
-        via(name, XRV, yr)
-        d = abs(yu - yr)
-        if not B.polyline([(XRV, yr), (XRV + d, yu), (xv, yu)], net(name), Bc, 0.2):
-            fails.append((name + " under U40", (XRV, yr)))
-        via(name, xv, yu)
-        dj = abs(yj - yu)
-        route(name, [(xu, yu), (xv, yu), (XJOG, yu), (XJOG + dj, yj), (xj, yj)], 0.2)
-    for num in ("2", "5", "8", "11"):                         # J2's shields: a via behind each pad, under the body
-        x, y = pos(pad("J2", num))
-        route("GND", [(x, y), (120.1, y)], 0.2)
-        via("GND", 120.1, y)
-    x, y = pos(pad("U40", "19"))                              # GND between the D1 and D0 clamps
-    route("GND", [(x, y), (COLS[0], y)], 0.2)
-    via("GND", COLS[0], y)
-    x, y = pos(pad("U40", "14"))                              # GND below CK-
-    route("GND", [(x, y), (115.0, y + 0.1)], 0.2)
-    via("GND", 115.0, y + 0.1)
-    x, y = pos(pad("U40", "24"))                              # VCCA above D2+
-    route("+3V3", [(x, y), (114.9, y)], 0.2)
-    via("+3V3", 114.9, y)
+        xw, yw = pos(pad("U40", w))
+        xj, yj = pos(pad("J2", j))
+        assert abs(yj - yw) < 0.01, (name, yw, yj)
+        d = abs(yw - yr)
+        route(name, [(xr, yr), (XFAN, yr), (XFAN + d, yw), (xw, yw), (xj, yj)], 0.2)
+    for w, e, j in (("5", "34", "2"), ("8", "31", "5"), ("11", "28", "8"), ("14", "25", "11")):
+        xw, yw = pos(pad("U40", w))
+        xj, yj = pos(pad("J2", j))
+        route("GND", [(xw, yw), (xj, yj), (xj + 2.3, yj)], 0.2)   # via 1.0 mm past J2's pad end
+        via("GND", xj + 2.3, yj)
+    xw, yw = pos(pad("U40", "3")); xe, ye = pos(pad("U40", "36"))     # the top ground row, pins 3 and 36
+    route("GND", [(xw, yw), (xe, ye)], 0.2)
+
+    # ---- DDC and HPD under the TMDS fan --------------------------------------------------
+    # U40's DDC and HPD pins (17-19) are at its south-west corner, below the TMDS lines,
+    # while the RP2354B sends them from the top row, west of the bus strobes. Left alone,
+    # the router took them south through the bus lines. Here each crosses under the TMDS
+    # fan on the bottom layer (the ground plane between), from a via above the fan, west
+    # of R49, to a via below it by R52-R54; the router joins the ends, so the lines run
+    # east along the top of the board as with the first version's U40.
+    for k, name in enumerate(("DDC_SCL", "DDC_SDA", "HPD")):
+        x = 104.0 + 0.8 * k
+        via(name, x, 10.4)
+        if not B.polyline([(x, 10.4), (x, 25.8)], net(name), Bc, 0.2):
+            fails.append((name + " under the fan", (x, 10.4)))
+        via(name, x, 25.8)
+
+    # ---- bus strobes: the RP2354B's top row to U4 -----------------------------------------
+    # Pins 49-42 (nCLK_L ... nMREQ_L) and U4's pins 3-9 are in opposite orders, so the lines
+    # nest: up from the chip, east above C27 and C47, and south past the crystal into U4,
+    # with nCLK_L outermost and nMREQ_L innermost. All on the top layer, no vias, no
+    # crossings; the bottom layer under them stays free for the lines that cross. Spare
+    # GPIO39 (pin 48) keeps its place in the order and ends on TP4; nCLK_L passes round it.
+    strobes = ["nCLK_L", "GP39", "nM1_L", "nRESET_L", "nWR_L", "nRD_L", "nIORQ_L", "nMREQ_L"]
+    u4x = {p_.GetNetname().split("/")[-1]: pos(p_) for p_ in B.b.FindFootprintByReference("U4").Pads()}
+    for i, name in enumerate(strobes):
+        x, y = pos(pad("U20", str(49 - i)))
+        yt, yr = 20.0 + 0.02 * i, 16.4 + 0.4 * i              # where it turns 45 degrees, its eastward row
+        if name == "nCLK_L":
+            (xe, ye), xc = u4x[name], 83.4
+            tail = [(xc, 44.4), (xe, 44.4 + xc - xe), (xe, ye)]
+        else:
+            xc, ye = pos(pad("TP4", "1")) if name == "GP39" else u4x[name]
+            tail = [(xc, ye)]
+        route(name, [(x, y), (x, yt), (x + yt - yr, yr), (xc - 0.6, yr), (xc, yr + 0.6)] + tail, 0.15)
+
     # supply pins 24/29 (linked under the package above): on v3 pin 29 dropped into the lanes of
     # pads 27/28, spare there, to a via. Here (as on the Megabank) 27/28 are in use, BA10 and BA11, so the link
     # carries on under the package, between the pad row and the DVDD spine, to pin 15, whose fan

@@ -102,7 +102,7 @@ def main():
         f.write("- BOM lines with no LCSC number (pick at upload): " + ("; ".join(f"{c} ({r})" for c, r in missing) or "none") + ".\n")
         f.write("- U23 (ME6211C12, SOT-23-5) supplies the RP2354B core (DVDD, 1.2 V); the chip's own switcher is unused (no inductor). Pin 1 is VIN: check its dot in the placement preview.\n")
         f.write("- J2 (HDMI-019S) and J1 (USB-C) have plated shell legs (slots): check JLCPCB's preview places them flush with the right edge, front faces outward.\n")
-        f.write("- U40 (TPD12S016) is NRND at TI; stock at JLCPCB was 4,387 on 2026-12-21. Re-check at order time.\n")
+        f.write("- U40 (TPD12S521DBTR, C126920): 474 in stock at JLCPCB on 2026-12-21. Re-check at order time; the TPD12S016 design is in the git history as a fallback.\n")
         f.write("- Vias are 0.6/0.3 mm throughout.\n")
         f.write("- Check rotations in JLCPCB's placement preview: JLC's part orientation differs from KiCad's for many footprints (QFN, SOT-223, SOIC, connectors); fix there, not here.\n")
         f.write("- Upload order: PCB first (4 layers, 1.6 mm, ENIG recommended for the edge fingers, chamfered gold fingers optional), then assembly with the BOM and CPL.\n")

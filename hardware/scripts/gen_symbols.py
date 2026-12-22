@@ -5,8 +5,9 @@
                      Pin numbers A1..A32 / B1..B32 (no A6/B6, the keying slot),
                      names per the TS2068 Technical Manual table 2.4.1-1. All pins
                      passive so ERC judges the nets by what is attached on the card.
-  TPD12S016          TI's HDMI companion chip: DDC/CEC/HPD level shifting, the
-                     connector's 5 V load switch, ESD clamps on the TMDS lines.
+  TPD12S521          TI's HDMI transmitter port protection: DDC/CEC/HPD level
+                     shifting, the connector's 55 mA 5 V, flow-through ESD clamps
+                     on the TMDS lines.
 Also writes the HDMI receptacle's footprint, lib/pvhdmi.pretty/HDMI_A_SOFNG_HDMI-019S.
 """
 import os
@@ -55,81 +56,77 @@ def edge_symbol():
     return lines
 
 
-# TPD12S016 (TI, TSSOP-24 PW): HDMI companion chip. Pin names from TI's datasheet
-# (SLLSE96F, "Pin Functions"); TI lists the TMDS clamps 15-23 as one group, so the
-# per-pin order is EasyEDA's (C201665), which follows the HDMI connector's order.
-# The TMDS pins are ESD clamps, one pin per line, symmetric, so the order only
-# matters for routing.
-TPD = [
-    ("1", "CEC_A", "bidirectional"), ("2", "SCL_A", "bidirectional"), ("3", "SDA_A", "bidirectional"),
-    ("4", "HPD_A", "output"), ("5", "LS_OE", "input"), ("6", "GND", "power_in"),
-    ("7", "CEC_B", "bidirectional"), ("8", "SCL_B", "bidirectional"), ("9", "SDA_B", "bidirectional"),
-    ("10", "HPD_B", "input"), ("11", "VCC5V", "power_in"), ("12", "CT_HPD", "input"),
-    ("13", "5V_OUT", "power_out"), ("14", "GND", "power_in"),
-    ("15", "CLK-", "passive"), ("16", "CLK+", "passive"), ("17", "D0-", "passive"), ("18", "D0+", "passive"),
-    ("19", "GND", "power_in"), ("20", "D1-", "passive"), ("21", "D1+", "passive"),
-    ("22", "D2-", "passive"), ("23", "D2+", "passive"), ("24", "VCCA", "power_in"),
+# TPD12S521 (TI, TSSOP-38 DBT, 0.5 mm pitch): HDMI transmitter port protection. Pin
+# names and numbers from TI's datasheet (SLVS639F, section 6, checked 2026-12-21). Each
+# TMDS line has a pin on each side (D2+ on 4 and 35, ...), which TI says "must be
+# connected together inline on the PCB": the line runs under the package from one to
+# the other. The TMDS and GND rows follow the HDMI connector's pin order at its pitch.
+TPD_LEFT = [  # pins 1-19, top to bottom
+    ("1", "5V_SUPPLY", "power_in"), ("2", "LV_SUPPLY", "passive"), ("3", "GND", "power_in"),  # LV: a 5 uA bias input, fed through R49
+    ("4", "D2+", "passive"), ("5", "GND", "power_in"), ("6", "D2-", "passive"),
+    ("7", "D1+", "passive"), ("8", "GND", "power_in"), ("9", "D1-", "passive"),
+    ("10", "D0+", "passive"), ("11", "GND", "power_in"), ("12", "D0-", "passive"),
+    ("13", "CK+", "passive"), ("14", "GND", "power_in"), ("15", "CK-", "passive"),
+    ("16", "CEC_IN", "passive"), ("17", "DDC_CLK_IN", "passive"), ("18", "DDC_DAT_IN", "passive"),
+    ("19", "HPD_IN", "passive"),
+]
+TPD_RIGHT = [  # pins 38-20, top to bottom
+    ("38", "5V_OUT", "power_out"), ("37", "ESD_BYP", "passive"), ("36", "GND", "power_in"),
+    ("35", "D2+", "passive"), ("34", "GND", "power_in"), ("33", "D2-", "passive"),
+    ("32", "D1+", "passive"), ("31", "GND", "power_in"), ("30", "D1-", "passive"),
+    ("29", "D0+", "passive"), ("28", "GND", "power_in"), ("27", "D0-", "passive"),
+    ("26", "CK+", "passive"), ("25", "GND", "power_in"), ("24", "CK-", "passive"),
+    ("23", "CEC_OUT", "passive"), ("22", "DDC_CLK_OUT", "passive"), ("21", "DDC_DAT_OUT", "passive"),
+    ("20", "HPD_OUT", "passive"),
 ]
 
 
 def tpd_symbol():
-    name, w = "TPD12S016", 20.32
-    left = ["CEC_A", "SCL_A", "SDA_A", "HPD_A", "LS_OE", "CT_HPD", "", "VCCA", "VCC5V"]
-    right = ["CEC_B", "SCL_B", "SDA_B", "HPD_B", "5V_OUT", "", "CLK-", "CLK+", "D0-", "D0+", "D1-", "D1+", "D2-", "D2+"]
-    rows = max(len(left), len(right))
+    name, w = "TPD12S521", 22.86
+    rows = len(TPD_LEFT)
     top = (rows - 1) * PITCH / 2
     bot = -top
     lines = [f'  (symbol "{name}" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes)']
-    lines += _props("U", name, "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm",
-                    "HDMI companion: DDC/CEC/HPD level shift, 5 V load switch, 12-channel ESD (TI TPD12S016, TSSOP-24)",
-                    "HDMI ESD level shifter TPD12S016", top + 3.81, bot - 6.35)
+    lines += _props("U", name, "Package_SO:TSSOP-38_4.4x9.7mm_P0.5mm",
+                    "HDMI transmitter port protection: DDC/CEC/HPD level shift, 55 mA 5 V output, flow-through TMDS ESD (TI TPD12S521, TSSOP-38)",
+                    "HDMI ESD level shifter TPD12S521", top + 3.81, bot - 3.81)
     lines += [f'    (symbol "{name}_0_1"',
               f'      (rectangle (start {-w/2:.2f} {top + 1.27:.2f}) (end {w/2:.2f} {bot - 1.27:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))',
               '    )', f'    (symbol "{name}_1_1"']
-    by = {}
-    for num, nm, kind in TPD:
-        by.setdefault(nm, []).append((num, kind))
-    for i, nm in enumerate(left):
-        if nm:
-            num, kind = by[nm][0]
-            lines.append(_pin(kind, -w/2 - PIN_LEN, top - i * PITCH, 0, nm, num))
-    for i, nm in enumerate(right):
-        if nm:
-            num, kind = by[nm][0]
-            lines.append(_pin(kind, w/2 + PIN_LEN, top - i * PITCH, 180, nm, num))
-    for k, (num, kind) in enumerate(by["GND"]):
-        lines.append(_pin(kind, -2.54 + 2.54 * k, bot - 1.27 - PIN_LEN, 90, "GND", num))
+    for i, (num, nm, kind) in enumerate(TPD_LEFT):
+        lines.append(_pin(kind, -w/2 - PIN_LEN, top - i * PITCH, 0, nm, num))
+    for i, (num, nm, kind) in enumerate(TPD_RIGHT):
+        lines.append(_pin(kind, w/2 + PIN_LEN, top - i * PITCH, 180, nm, num))
     lines += ['    )', '  )']
     return lines
 
 
 def hdmi_footprint():
     """SOFNG HDMI-019S (LCSC C111617), type A receptacle, right angle, SMD signal row.
-    From EasyEDA's footprint for C111617 (10 mil units, converted): 19 pads 0.25 x 1.60 mm
-    at 0.5 mm pitch, pin 1 at +x; four plated shell legs. Origin is EasyEDA's. The
-    receptacle opens towards +y; its front face is 8.02 mm from the origin (silk line),
-    which goes on the board edge."""
+    Land pattern from SOFNG's datasheet (recommended PCB layout, page 2), checked
+    2026-12-21: 19 pads 0.30 x 2.60 mm at 0.5 mm pitch, pin 1 at +x, their centre line
+    0.76 mm behind the rear legs' slots; plated slots 0.9 x 2.7 (rear) and 0.9 x 1.70
+    (front), 14.50 mm apart across, 6.0 mm front to back; the front slots 4.55 mm from
+    the connector edge. The origin is EasyEDA's (the rear slots at y = -2.556), kept so
+    the placement is unchanged. The receptacle opens towards +y; its front face (silk
+    line) goes on the board edge."""
     name = "HDMI_A_SOFNG_HDMI-019S"
-    U = 0.254
-    ox, oy = 4000.0, 3012.269
+    YR = -2.556                       # rear slots
+    YF = YR + 6.0                     # front slots
+    YP = YR - 0.76                    # signal pads' centre line
     out = [f'(footprint "{name}"', '  (version 20241229) (generator "gen_symbols.py") (generator_version "1")',
            '  (layer "F.Cu")',
-           '  (descr "HDMI type A receptacle, right angle, SMD, SOFNG HDMI-019S (LCSC C111617); pads from EasyEDA. Front face at y = +8.02 mm")',
+           f'  (descr "HDMI type A receptacle, right angle, SMD, SOFNG HDMI-019S (LCSC C111617); land pattern from SOFNG\'s datasheet. Front face at y = +{YF + 4.55:.3f} mm")',
            '  (tags "HDMI type A receptacle")',
            '  (property "Reference" "REF**" (at 0 -6 0) (layer "F.SilkS") (effects (font (size 1 1) (thickness 0.15))))',
            f'  (property "Value" "{name}" (at 0 10 0) (layer "F.Fab") (effects (font (size 1 1) (thickness 0.15))))',
            '  (attr smd)']
     for k in range(19):
-        num = k + 1
-        x = (4017.72 - k * 1.969 - ox) * U
-        y = (2998.819 - oy) * U
-        out.append(f'  (pad "{num}" smd roundrect (at {x:.4f} {y:.4f}) (size 0.25 1.6) (roundrect_rratio 0.15) (layers "F.Cu" "F.Mask" "F.Paste"))')
-    for (ex, ey, pw, ph, sl) in ((4028.543, 3025.719, 5.9055, 10.63, 4.7245), (3971.457, 3025.719, 5.9055, 10.63, 4.7245),
-                                 (4028.543, 3002.096, 5.9055, 12.992, 7.0865), (3971.457, 3002.096, 5.9055, 12.992, 7.0865)):
-        x, y = (ex - ox) * U, (ey - oy) * U
-        d = 2 * 1.7717 * U
-        out.append(f'  (pad "SH" thru_hole oval (at {x:.4f} {y:.4f}) (size {pw * U:.3f} {ph * U:.3f}) (drill oval {d:.3f} {d + sl * U:.3f}) (layers "*.Cu" "*.Mask"))')
-    hw, front, back = 7.5, 8.016, -4.2
+        out.append(f'  (pad "{k + 1}" smd roundrect (at {4.5 - 0.5 * k:.4f} {YP:.4f}) (size 0.3 2.6) (roundrect_rratio 0.15) (layers "F.Cu" "F.Mask" "F.Paste"))')
+    for x in (7.25, -7.25):           # copper 0.3 mm round each slot
+        out.append(f'  (pad "SH" thru_hole oval (at {x:.4f} {YR:.4f}) (size 1.5 3.3) (drill oval 0.9 2.7) (layers "*.Cu" "*.Mask"))')
+        out.append(f'  (pad "SH" thru_hole oval (at {x:.4f} {YF:.4f}) (size 1.5 2.3) (drill oval 0.9 1.7) (layers "*.Cu" "*.Mask"))')
+    hw, front, back = 7.5, round(YF + 4.55, 3), -4.7
     for (x0, y0, x1, y1) in ((-hw, front, hw, front), (-hw, front, -hw, 5.0), (hw, front, hw, 5.0)):
         out.append(f'  (fp_line (start {x0:.2f} {y0:.2f}) (end {x1:.2f} {y1:.2f}) (stroke (width 0.12) (type solid)) (layer "F.SilkS"))')
     out.append(f'  (fp_rect (start {-hw:.2f} {back:.2f}) (end {hw:.2f} {front:.2f}) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Fab"))')

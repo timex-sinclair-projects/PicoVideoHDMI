@@ -7,11 +7,11 @@ and Megabank card. It is built with the Megabank's script pipeline
 (TS-2068-Megabank, revision 2, `hardware/scripts/`), itself v3's, copied here and
 renamed `pvhdmi`.
 
-**Routed:** all 151 nets, DRC clean (0 violations, 0 unconnected), ERC clean but
-for one expected warning (below). 1,369 tracks and 308 vias: 1.83 m of top
-copper, 1.88 m of bottom; In1 is solid ground and In2 solid +3V3. Freerouting
-closes it on the first attempt, about 6 minutes, with the HDMI lines
-pre-routed. Every BOM line has an LCSC number (`fab/jlcpcb/`).
+**Routed:** all 119 nets with two or more pads, DRC clean (0 violations, 0 unconnected), ERC clean but
+for one expected warning (below). 1,263 tracks and 260 vias: 2.20 m of top
+copper, 1.57 m of bottom; In1 is solid ground and In2 solid +3V3. Freerouting
+closed it on the first attempt, in under 4 minutes, with the HDMI lines and
+the bus strobes pre-routed. Every BOM line has an LCSC number (`fab/jlcpcb/`).
 
 ![Top](renders/top.png)
 
@@ -40,12 +40,28 @@ and standoffs:
 | `pvhdmi.kicad_sch` | by hand | Root: four sheets, flat, global labels |
 | `interface.kicad_sch` | `gen_interface.py` | P1 fingers; U1/U2 address buffers (always on: BA0-BA15); U3 data buffer (A = board, B = bus; DIR = ANS, /OE = nDOE); U4 strobes and /CLK in; U5 74LVC1G02, nDOE = NOR(nRD_L, ANS); R1 ANS pull-down |
 | `mcu.kicad_sch` | `gen_mcu.py` | The Megabank's core with its designators: U20 RP2354B (flash inside), U23 1.2 V LDO for DVDD, crystal, USB-C J1, RUN, BOOTSEL, SWD pads TP1-TP3; U21 APS6404L PSRAM on QSPI CS1 (GPIO47), R29 its CS pull-up; TP4 on spare GPIO39 |
-| `video.kicad_sch` | `gen_video.py` | J2 HDMI-019S; R41-R48 270 R in series with the HSTX pins; U40 TPD12S016 (TMDS ESD, DDC and HPD level shift, connector 5 V switch), R49 HDMI_EN pull-up; U41 24C32 settings EEPROM with R50/R51 |
+| `video.kicad_sch` | `gen_video.py` | J2 HDMI-019S; R41-R48 270 R in series with the HSTX pins; U40 TPD12S521 (flow-through TMDS ESD, DDC and HPD level shift, connector 5 V), its pull-ups R52-R57, LV feed R49 and C41-C43, C45; U41 24C32 settings EEPROM with R50/R51 |
 | `power.kicad_sch` | `gen_power.py` | +5V diode-OR (edge, USB), TLV1117LV33 for +3V3 |
 
 `gen_symbols.py` writes `lib/pvhdmi.kicad_sym` (the edge connector, v3's, and the
-TPD12S016) and the HDMI receptacle's footprint,
-`lib/pvhdmi.pretty/HDMI_A_SOFNG_HDMI-019S`, from EasyEDA's footprint for C111617.
+TPD12S521) and the HDMI receptacle's footprint,
+`lib/pvhdmi.pretty/HDMI_A_SOFNG_HDMI-019S`, from SOFNG's recommended PCB layout
+(the HDMI-019S datasheet, page 2; checked 2026-12-21): 19 pads 0.30 x 2.60 mm at
+0.5 mm pitch, centred 0.76 mm behind the rear shell slots; plated slots 0.9 x 2.7 mm
+(rear) and 0.9 x 1.70 mm (front), 14.50 mm across and 6.0 mm front to back; the
+front slots 4.55 mm from the connector edge, which is on the board edge. EasyEDA's
+footprint, the first version, had 0.25 x 1.6 mm pads 0.11 mm too far back, 2.1 mm
+front slots and its edge 0.02 mm out.
+U40 is a TI TPD12S521 (TSSOP-38, 0.5 mm pitch), chosen over the TPD12S016 the first
+version used, which TI marks not recommended for new designs. Its symbol's pins follow
+TI's pinout (SLVS639F, section 6, checked 2026-12-21) and sit where they are on the
+package: 1-19 down the west side, 38-20 down the east. Each TMDS line has a pin on
+each side (D2+ 4 and 35, D2- 6 and 33, D1+ 7/32, D1- 9/30, D0+ 10/29, D0- 12/27,
+CK+ 13/26, CK- 15/24), which TI says "must be connected together inline on the PCB".
+The external parts are TI's figure 2: 47 k DDC and 100 k HPD pull-ups to 3.3 V on
+the RP2354B side, 1k8 DDC pull-ups to 5 V (1.7 k in the figure) and a 10 k HPD
+pull-down on the connector side, LV_SUPPLY fed through 10 k, and 100 nF on
+5V_SUPPLY, LV_SUPPLY, 5V_OUT and ESD_BYP. CEC is not used and left open.
 `parts.py` maps value and footprint to MPN and LCSC number.
 
 ### GPIO map
@@ -65,7 +81,7 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
 | 41 | HPD | from U40 |
 | 42, 43 | EE_SDA, EE_SCL | I2C1: the settings EEPROM at 50h |
 | 44, 45 | DDC_SDA, DDC_SCL | I2C0: EDID, through U40 |
-| 46 | HDMI_EN | U40's LS_OE and CT_HPD, R49 pull-up (on by default) |
+| 46 | - | spare (the TPD12S521 has no enable) |
 | 47 | PSRAM_CS | QMI CS1n, R29 pull-up |
 
 ### Decisions taken here
@@ -79,11 +95,17 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
 - **U21, the PSRAM, takes the Megabank's flash position** by the chip's QSPI pins.
   The RP2354B's own flash is on QSPI CS0 inside the package; U21 shares the QSPI
   pins on CS1 (GPIO47), as v3's optional U22 does.
+  Checked 2026-12-21: Raspberry Pi's *Hardware design with RP2350* (section 3.2)
+  puts a second memory on an RP2354 on the same QSPI pins, its chip select on a
+  GPIO that carries XIP_CS1n, with a pull-up (the GPIO is pulled low at power-up:
+  R29 here); QSPI_SS stays with the internal flash and BOOTSEL (section 3.1: R21,
+  SW4 through R23). pico-sdk's `io_bank0.h` gives XIP_SS_N[1] as function 9 on
+  GPIO 0, 8, 19 and 47 only.
 - **U3 is turned round:** its A side is the board's and its B side the bus's, so
   DIR high (`ANS`) drives the bus. U5 enables it whenever /RD is high (bus to
   board, so write data is on the GPIOs before /WR falls) and while `ANS` is high.
-- **HDMI_EN is pulled up,** so the HDMI port works with today's firmware, which
-  never drives GPIO46.
+- **No HDMI enable:** the TPD12S521's level shifters and 55 mA 5 V output are always
+  on, as the first version's were by default. GPIO46 is spare.
 - **D2, USB's diode, sits by J1** on the right; D1, the edge supply's, stays top left.
 - **The HSTX lines are routed by hand** (`preroute.py`), on the bottom layer:
   from the chip's bottom-row fan vias straight down, east together under U1
@@ -94,15 +116,21 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
   each pair matches within 0.2 mm.
 - **R41-R48 are stacked D2+ at the top,** U40's and J2's order, so neither
   side of them needs a crossing.
-- **The TMDS side is routed by hand too:** each line drops to the bottom layer
-  beside its resistor, runs under U40, comes up beside its clamp pin (two
-  staggered via columns), touches the pad and runs straight into J2. U40 sits
-  level with J2 (y 20.1) so that last stretch jogs 0.43 mm at most. J2's four
-  shield pins get ground vias behind the pad row, under the connector body;
-  U40's GND pins 14 and 19 and VCCA pin 24 get their vias too.
-- **HDMI lengths,** pin to pin: 76.4-78.8 mm, two vias each way. Each pair
-  matches within 1.5 mm (about 10 ps, a quarter of a percent of a bit at
-  252 Mbit/s): CK 0.9, D0 0.9, D1 1.5, D2 0.5 mm.
+- **The TMDS side is routed by hand too,** all on the top layer with no vias. U40
+  sits against J2 with its TMDS and ground rows level with J2's (both are 0.5 mm
+  pitch, in the same order), so each line fans in from its resistor and then runs
+  straight under U40, through both its pins, into J2. The ground rows between the
+  pairs run on to J2's shield pins, with ground vias behind the pad row, under the
+  connector body.
+- **HDMI lengths,** chip to connector: 75.0-76.3 mm, two vias each. The pairs match
+  within 0.5 mm (D2 0.44, the others 0.05), about 3 ps.
+- **DDC and HPD cross under the TMDS lines** by hand, on the bottom layer west of U40:
+  U40 has those pins below its TMDS rows, and the chip sends them along the top.
+- **The bus strobes and /CLK are routed by hand** from the chip's top row to U4, on
+  the top layer with no vias. The two pin rows are in opposite orders, so the lines
+  nest: up, east above C27 and C47, south past the crystal. Left to Freerouting,
+  two to four of them stayed open in each attempt. Spare GPIO39 is among them and ends on TP4,
+  above U4.
 
 ### The ERC warning
 
@@ -111,16 +139,13 @@ input tied to ground. That is the intent.
 
 ## Next
 
-1. **Check the HDMI-019S footprint against SOFNG's drawing.** It is converted from
-   EasyEDA's; the front face is assumed to be 8.02 mm from the pad origin.
-2. **Check the TPD12S016's TMDS pin order** (15-23) against TI's drawing. TI's
-   text lists them as one group; the order here is EasyEDA's. The clamps are
-   symmetric, so a mistake only costs routing.
-3. **Check the RP2354B's QSPI pins** for a second device on CS1 in the RP2354
-   datasheet.
-4. **The TPD12S016 is not recommended for new designs** at TI. Its successors,
-   the TPD12S520 and TPD12S521 (TSSOP-38), had 193 and 474 in stock at JLCPCB on
-   2026-12-21, against 4,387 for the TPD12S016.
+1. **U40's stock is thin:** 474 TPD12S521DBTR at JLCPCB on 2026-12-21. Re-check at
+   order time. The TPD12S016 design (TSSOP-24, 4,387 in stock, but not recommended
+   for new designs) is in the git history if it runs out.
+2. **The USB data lines run apart** between J1 and R26/R27: Freerouting took one
+   along the top of the board and the other past U4 and U2 (102 and 116 mm). That is
+   about 90 ps at 12 Mbit/s full speed, a tenth of a percent of a bit, so it should
+   work, but they are better side by side for noise. Route them by hand as a pair.
 
 ## Routing
 

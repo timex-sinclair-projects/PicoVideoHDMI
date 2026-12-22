@@ -4,17 +4,18 @@
   J2        HDMI type A receptacle, right angle, on the board's right edge (SOFNG HDMI-019S)
   R41-R48   270 R in series with each HSTX pin (HSTX_* -> TMDS_*), as on many RP2350 DVI
             boards (proposal, open question 1: confirm the eye on the first board)
-  U40       TPD12S016: ESD clamps on the eight TMDS lines; DDC (EDID) and HPD shifted
-            between the connector's 5 V and 3.3 V; the connector's 5 V through its
-            55 mA load switch. LS_OE and CT_HPD tied together on HDMI_EN (GPIO46).
-  R49       HDMI_EN pull-up: HDMI is on without firmware support, as today's firmware
-            never drives GPIO46
+  U40       TPD12S521 (TSSOP-38): flow-through ESD clamps on the eight TMDS lines (each
+            line enters on one side of the package and leaves on the other, inline);
+            DDC (EDID) and HPD shifted between the connector's 5 V and 3.3 V; the
+            connector's 5 V from its 55 mA output. No enable pin: always on.
+  R49       10 k feeding LV_SUPPLY from +3V3; R52/R53 47 k DDC pull-ups and R54 100 k
+            HPD pull-up on the RP2354B side; R55/R56 1k8 DDC pull-ups to 5 V and R57
+            10 k HPD pull-down on the connector side (TI's figure 2; 1.7 k there).
+            C41 LV_SUPPLY, C42 5V_SUPPLY, C43 5V_OUT, C45 ESD_BYP, 100 nF each.
   U41       24C32 settings EEPROM at 50h on I2C1 (GPIO42/43), the OpenSpand card's:
             gamma and the normal colors' level at 0FF0h-0FF3h
   R50, R51  2k2 I2C pull-ups for the EEPROM
-DDC needs no external pull-ups: the TPD12S016 has 10 k on its A side (to VCCA) and
-1.75 k on its B side (to 5V_OUT). CEC is not used: CEC_B goes to the connector so it
-is clamped, CEC_A is open.
+CEC is not used: the TPD12S521's CEC pins and J2's CEC pin are left open.
 """
 import os
 import sys
@@ -32,8 +33,8 @@ LANES = [("CK", "CLK"), ("D0", "D0"), ("D1", "D1"), ("D2", "D2")]
 
 def main():
     s = Sheet("pvhdmi.kicad_sch", "video.kicad_sch", "PicoVideo HDMI: Video")
-    s.text("HDMI: HSTX (GPIO12-19) -> 270 R -> TMDS pairs -> J2, with U40 clamping each TMDS line. 640 x 480 at 60 Hz today.", 20, 285, 2.5)
-    s.text("Route each TMDS pair as a 100 R differential pair, short, on one layer over solid ground. U40 sits by J2.", 20, 290, 2.0)
+    s.text("HDMI: HSTX (GPIO12-19) -> 270 R -> TMDS pairs -> J2, with U40 clamping each TMDS line on its way through. 640 x 480 at 60 Hz today.", 20, 285, 2.5)
+    s.text("Route each TMDS pair as a 100 R differential pair, short, on one layer over solid ground. U40 sits against J2: each line runs straight through it.", 20, 290, 2.0)
     s.power("+3V3", 330, 30, "#PWR30", flag=False)
     s.power("GND", 360, 40, "#PWR31", flag=False)
     s.power("+5V", 390, 30, "#PWR32", flag=False)
@@ -53,30 +54,39 @@ def main():
         pre = "CK" if lane == "CK" else lane
         s.label(f"TMDS_{lane}_P", J.pin(f"{pre}+")); s.label(f"TMDS_{lane}_N", J.pin(f"{pre}-"))
         s.label("GND", J.pin(f"{pre}S"))
-    s.label("HDMI_CEC", J.pin("CEC")); s.nc(J.pin("UTILITY"))
+    s.nc(J.pin("CEC")); s.nc(J.pin("UTILITY"))
     s.label("HDMI_SCL", J.pin("SCL")); s.label("HDMI_SDA", J.pin("SDA"))
     s.label("GND", J.pin("GND")); s.label("HDMI_5V", J.pin("+5V")); s.label("HDMI_HPD", J.pin("HPD"))
     s.label("GND", J.pin("SH"))
 
-    # ---- U40 TPD12S016 ----------------------------------------------------------------
-    U = s.place("pvhdmi:TPD12S016", "U40", "TPD12S016PWR", "Package_SO:TSSOP-24_4.4x7.8mm_P0.65mm", 150, 100)
-    s.nc(U.pin("CEC_A"))
-    s.glabel("DDC_SCL", U.pin("SCL_A"), IN); s.glabel("DDC_SDA", U.pin("SDA_A"), BI)
-    s.glabel("HPD", U.pin("HPD_A"), OUT)
-    s.glabel("HDMI_EN", U.pin("LS_OE"), IN); s.glabel("HDMI_EN", U.pin("CT_HPD"), IN)
-    s.label("+3V3", U.pin("VCCA")); s.label("+5V", U.pin("VCC5V"))
-    s.label("HDMI_CEC", U.pin("CEC_B")); s.label("HDMI_SCL", U.pin("SCL_B")); s.label("HDMI_SDA", U.pin("SDA_B"))
-    s.label("HDMI_HPD", U.pin("HPD_B")); s.label("HDMI_5V", U.pin("5V_OUT"))
-    for lane, nm in LANES:
-        s.label(f"TMDS_{lane}_P", U.pin(f"{nm}+")); s.label(f"TMDS_{lane}_N", U.pin(f"{nm}-"))
-    for num in ("6", "14", "19"):
+    # ---- U40 TPD12S521 ----------------------------------------------------------------
+    U = s.place("pvhdmi:TPD12S521", "U40", "TPD12S521DBTR", "Package_SO:TSSOP-38_4.4x9.7mm_P0.5mm", 150, 100)
+    for lane, _ in LANES:                     # both pins of each line: joined under the package
+        for pol, sign in (("P", "+"), ("N", "-")):
+            for num in {"D2+": ("4", "35"), "D2-": ("6", "33"), "D1+": ("7", "32"), "D1-": ("9", "30"),
+                        "D0+": ("10", "29"), "D0-": ("12", "27"), "CK+": ("13", "26"), "CK-": ("15", "24")}[f"{lane}{sign}"]:
+                s.label(f"TMDS_{lane}_{pol}", U.pin(num))
+    for num in ("3", "5", "8", "11", "14", "25", "28", "31", "34", "36"):
         s.label("GND", U.pin(num))
-    for j, (ref, net) in enumerate((("C41", "+3V3"), ("C42", "+5V"), ("C43", "HDMI_5V"))):
-        C = s.place("Device:C", ref, "100n", C0603, 120 + 12 * j, 160)
+    s.label("+5V", U.pin("1")); s.label("TPD_LV", U.pin("2"))
+    s.label("HDMI_5V", U.pin("38")); s.label("TPD_BYP", U.pin("37"))
+    s.nc(U.pin("16")); s.nc(U.pin("23"))      # CEC unused
+    s.glabel("DDC_SCL", U.pin("17"), IN); s.glabel("DDC_SDA", U.pin("18"), BI); s.glabel("HPD", U.pin("19"), OUT)
+    s.label("HDMI_SCL", U.pin("22")); s.label("HDMI_SDA", U.pin("21")); s.label("HDMI_HPD", U.pin("20"))
+    for j, (ref, net) in enumerate((("C41", "TPD_LV"), ("C42", "+5V"), ("C43", "HDMI_5V"), ("C45", "TPD_BYP"))):
+        C = s.place("Device:C", ref, "100n", C0603, 110 + 12 * j, 160)
         s.label(net, C.pin("1")); s.label("GND", C.pin("2"))
-    R49 = s.place("Device:R", "R49", "10k", R0603, 170, 160)
-    s.label("+3V3", R49.pin("1")); s.glabel("HDMI_EN", R49.pin("2"), IN)
-    s.text("C41 VCCA, C42 VCC5V, C43 5V_OUT, 100 nF each at the pins. R49: HDMI_EN on by default; the firmware may drive GPIO46 low to switch the port off.", 110, 175, 1.5)
+    for j, (ref, val, top, bottom) in enumerate((
+            ("R49", "10k", "+3V3", "TPD_LV"),
+            ("R52", "47k", "+3V3", "DDC_SCL"), ("R53", "47k", "+3V3", "DDC_SDA"), ("R54", "100k", "+3V3", "HPD"),
+            ("R55", "1k8", "+5V", "HDMI_SCL"), ("R56", "1k8", "+5V", "HDMI_SDA"), ("R57", "10k", "HDMI_HPD", "GND"))):
+        R = s.place("Device:R", ref, val, R0603, 170 + 12 * j, 160)
+        s.label(top, R.pin("1"))
+        if bottom in ("DDC_SCL", "DDC_SDA", "HPD"):
+            s.glabel(bottom, R.pin("2"), BI)
+        else:
+            s.label(bottom, R.pin("2"))
+    s.text("As TI's figure 2 (SLVS639F): R49 feeds LV_SUPPLY; R52-R54 pull the RP2354B side up to 3.3 V; R55/R56 pull DDC up to 5 V on the connector side, R57 holds HPD low with no display.", 110, 175, 1.5)
 
     # ---- U41 settings EEPROM ------------------------------------------------------------
     E = s.place("Memory_EEPROM:24LC32", "U41", "AT24C32D-SSHM-T", SOIC8, 150, 220)

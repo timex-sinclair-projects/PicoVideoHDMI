@@ -119,6 +119,11 @@ def main():
     if peeled:
         print("removed", peeled, "dangling stub segments")
         kinds, open_nets = drc()
+    out = subprocess.run([sys.executable, os.path.abspath(__file__), "--dedupe"], capture_output=True, text=True).stdout
+    n = int((re.findall(r"deduped (\d+)", out) or ["0"])[-1])
+    if n:
+        print("removed", n, "segments lying on pre-routed ones")
+        kinds, open_nets = drc()
     print("final DRC:", kinds or "clean", sorted(open_nets))
     if kinds or open_nets:
         sys.exit(2)          # flow.py routes the board again; the router does not give the same result twice
@@ -179,6 +184,24 @@ def rejoin(netname, lifted):
         B.save(); print("JOINED", res)
 
 
+def dedupe():
+    """Drop unlocked segments that lie wholly on a locked one of their net: Freerouting retraces some
+    pre-routes between two pads. The copper is the same either way, but lengths count twice."""
+    b = pcbnew.LoadBoard(PCB)
+    segs = [t for t in b.GetTracks() if t.GetClass() == "PCB_TRACK"]
+    locked = [t for t in segs if t.IsLocked()]
+    def on(p, t):
+        return seg_dist(t.GetStart().x, t.GetStart().y, t.GetEnd().x, t.GetEnd().y, p.x, p.y) < MM(0.005)
+    gone = [t for t in segs if not t.IsLocked() and any(
+        k.GetNetCode() == t.GetNetCode() and k.GetLayer() == t.GetLayer() and k.GetWidth() >= t.GetWidth()
+        and on(t.GetStart(), k) and on(t.GetEnd(), k) for k in locked)]
+    for t in gone:
+        b.Remove(t)
+    if gone:
+        pcbnew.SaveBoard(PCB, b)
+    print("deduped", len(gone))
+
+
 def peel():
     """Remove the track segments that have a free end. One layer per call: pcbnew's connectivity
     handle does not survive a rebuild in the same interpreter, so main() calls this in a fresh
@@ -197,6 +220,7 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if not a: main()
     elif a[0] == "--peel": peel()
+    elif a[0] == "--dedupe": dedupe()
     elif a[0] == "--victims": victims(a[1])
     elif a[0] == "--rip": rip(a[1], a[2:])
     elif a[0] == "--rejoin": rejoin(a[1], a[2:])

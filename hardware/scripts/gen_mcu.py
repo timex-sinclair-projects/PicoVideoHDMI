@@ -22,10 +22,10 @@ new board's pins (docs/board-proposal.md, "GPIO budget"):
   GPIO33-38  nMREQ_L nIORQ_L nRD_L nWR_L nRESET_L nM1_L
   GPIO39     GP39           spare, on test pad TP4
   GPIO40     nCLK_L         the 2068's /CLK, through U4 (the firmware's power detect)
-  GPIO41     HPD            hot-plug detect from the TPD12S016
+  GPIO41     HPD            hot-plug detect from the TPD12S521
   GPIO42-43  EE_SDA EE_SCL  I2C1: the settings EEPROM (24C32 at 50h)
-  GPIO44-45  DDC_SDA DDC_SCL I2C0: the display's EDID, through the TPD12S016
-  GPIO46     HDMI_EN        the TPD12S016's LS_OE and CT_HPD (pulled up: on by default)
+  GPIO44-45  DDC_SDA DDC_SCL I2C0: the display's EDID, through the TPD12S521
+  GPIO46     -              spare (was HDMI_EN; the TPD12S521 has no enable)
   GPIO47     PSRAM_CS       QMI CS1n
 """
 import os
@@ -56,7 +56,7 @@ GPIO = {
     37: ("nRESET_L", IN), 38: ("nM1_L", IN),
     40: ("nCLK_L", IN), 41: ("HPD", IN),
     42: ("EE_SDA", BI), 43: ("EE_SCL", OUT), 44: ("DDC_SDA", BI), 45: ("DDC_SCL", OUT),
-    46: ("HDMI_EN", OUT), 47: ("PSRAM_CS", OUT),
+    47: ("PSRAM_CS", OUT),
 }
 TEST = {39: "GP39"}                      # spare, brought out to TP4
 SPARE = [g for g in range(48) if g not in GPIO and g not in TEST]

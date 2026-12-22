@@ -96,9 +96,11 @@ many RP2350 DVI boards (open question 1; check what the OpenSpand card fits). Ea
 connector as a 100 Ω differential pair, kept short on one layer over a solid ground
 plane.
 
-A **TPD12S016** sits between the RP2350 and the connector. It protects the four pairs
-from ESD and switches the connector's 5 V. It also shifts DDC (the display's I²C, for
-EDID) and HPD (hot-plug detect) between 5 V and 3.3 V. With it, the firmware can:
+A **TPD12S521** sits between the RP2350 and the connector. It protects the four pairs
+from ESD (each line runs straight through it, in the connector's pin order) and feeds
+the connector's 5 V. It also shifts DDC (the display's I²C, for EDID) and HPD (hot-plug
+detect) between 5 V and 3.3 V. (The first design used the TPD12S016, which TI marks
+not recommended for new designs.) With it, the firmware can:
 - read HPD, and only start HDMI when a display is attached, as it already follows
   the 2068's power;
 - read the display's EDID later, to pick a mode the display prefers. Today the mode is
@@ -153,12 +155,12 @@ tight. The card drives nothing else on the bus: no /WAIT, /INT, /NMI or /BE.
 | 33–38 | /MREQ, /IORQ, /RD, /WR, /RESET, /M1 | 6 |
 | 39 | free | 1 |
 | 40 | the Z80 clock (the 2068's power detect), through U4 | 1 |
-| 41 | HPD, from the TPD12S016 | 1 |
+| 41 | HPD, from the TPD12S521 | 1 |
 | 42, 43 | I²C1: the settings EEPROM | 2 |
-| 44, 45 | DDC (I²C0 SDA/SCL on these pins), through the TPD12S016 | 2 |
-| 46 | the TPD12S016's enables, CT_HPD and LS_OE tied together (connector 5 V and level shifters) | 1 |
+| 44, 45 | DDC (I²C0 SDA/SCL on these pins), through the TPD12S521 | 2 |
+| 46 | free (the TPD12S521 has no enable) | 0 |
 | 47 | PSRAM chip select (QMI CS1) | 1 |
-| **Used** | | **47 of 48** |
+| **Used** | | **46 of 48** |
 
 The bus pins and HSTX are the OpenSpand card's, so the firmware moves over with only
 new pin definitions and `ANS`. The buffers settle the 5 V question: every GPIO,
@@ -176,7 +178,7 @@ spare, for a test pad or for /RFSH or /INT through U4's spare slot later.
 | Core supply, 1.2 V | ME6211C12M5G-N (SOT-23-5), as on the Megabank and OpenSpand | C236672 | 23,825 | $0.06 |
 | Crystal, 12 MHz | X322512MSB4SI (basic part, no loading fee) | C9002 | 389,065 | $0.09 |
 | HDMI receptacle, right angle | HDMI-019S; or BOOMELE HDMI-001 (C138388, 8,737 in stock, $0.24) | C111617 | 9,416 | $0.26 |
-| HDMI ESD, DDC/HPD shift, 5 V switch | TPD12S016PWR (TSSOP-24) | C201665 | 4,387 | $0.87 |
+| HDMI ESD, DDC/HPD shift, connector 5 V | TPD12S521DBTR (TSSOP-38) | C126920 | 474 | $1.00 |
 | ESD, alternate (no level shift) | 2 × RClamp0524P | C40960 | 115,269 | $0.06 |
 | Bus buffers | 4 × 74LVC245APW,118 (TSSOP-20), as on the Megabank | C6082 | 155,406 | $0.19 |
 | NOR gate, data-buffer enable | Nexperia 74LVC1G02GW,125 (TSSOP-5, the SOT-353 footprint), the same maker as the buffers | C353856 | 6,810 | $0.08 |

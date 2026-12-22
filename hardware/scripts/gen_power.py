@@ -25,7 +25,7 @@ OUT, IN, BI = "output", "input", "bidirectional"
 def main():
     s = Sheet("pvhdmi.kicad_sch", "power.kicad_sch", "PicoVideo HDMI: Power")
     s.text("+5V = diode-OR of the edge +5V (B4) and USB VBUS. +3V3 from U30 feeds everything: the RP2354B, the PSRAM, the buffers and the TPD12S016 (A side).", 20, 285, 2.5)
-    s.text("The TPD12S016 takes +5V for the HDMI connector (5V_OUT, 55 mA limit). The PSRAM is not battery-backed.", 20, 290, 2.0)
+    s.text("The TPD12S521 takes +5V for the HDMI connector (5V_OUT, 55 mA). The PSRAM is not battery-backed.", 20, 290, 2.0)
 
     s.power("+5V", 60, 40, "#PWR10")
     s.power("+3V3", 120, 40, "#PWR11", flag=False)   # driven by U30

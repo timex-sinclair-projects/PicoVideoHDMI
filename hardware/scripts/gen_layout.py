@@ -65,8 +65,10 @@ P["C39"], P["R28"] = (55.1, 21.2, 180), (55.6, 19.2, 270)
 P["Y1"], P["R20"], P["C35"], P["C36"] = (75.5, 26.0, 0), (71.7, 25.2, 0), (74.4, 29.3, 270), (76.6, 22.7, 90)
 P["C23"], P["C24"] = (51.2, 26.4, 0), (51.2, 29.4, 0)
 P["C25"], P["C48"], P["C26"] = (57.6, 37.0, 270), (61.35, 37.0, 270), (66.0, 37.0, 270)
-P["C28"], P["C29"], P["C47"] = (69.4, 30.6, 0), (72.6, 33.0, 0), (70.6, 19.8, 0)
-P["C27"], P["C30"], P["C21"], P["C31"] = (67.4, 17.4, 90), (64.2, 14.0, 0), (62.3, 18.2, 90), (57.3, 16.4, 0)
+P["C28"], P["C29"] = (69.4, 30.6, 0), (72.6, 33.0, 0)
+P["C30"], P["C21"], P["C31"] = (64.2, 14.0, 0), (62.3, 18.2, 90), (57.3, 16.4, 0)
+# C27 and C47 in a line just under the bus strobes' lanes (preroute.py), which run at y 16.4-19.2
+P["C27"], P["C47"] = (69.2, 20.1, 0), (72.4, 20.1, 0)
 # PSRAM on QSPI CS1 where the Megabank has its boot flash, by the chip's QSPI pins
 P["U21"], P["C37"], P["R21"], P["R29"] = (44, 20, 0), (38, 20, 90), (38, 25, 0), (38, 15.5, 0)
 P["R27"], P["R26"] = (47.6, 23.7, 0), (47.6, 26.3, 0)
@@ -74,23 +76,30 @@ P["R27"], P["R26"] = (47.6, 23.7, 0), (47.6, 26.3, 0)
 P["SW3"], P["SW4"] = (72.4, 4, 0), (85.1, 4, 0)
 P["R22"], P["R23"] = (72, 9.5, 0), (78.5, 9.5, 0)
 P["TP1"], P["TP2"], P["TP3"] = (40, 30.5, 0), (40, 33.5, 0), (40, 36.5, 0)
-# spare GPIO39 on a pad, labelled on silk
-P["TP4"] = (53.5, 13.5, 0)
+# spare GPIO39 on a pad, labelled on silk: above U4, at the end of its lane among the strobes
+P["TP4"] = (82.2, 43.5, 0)
 SILK_LABELS = {"TP4": "GP39"}
 # settings EEPROM above the PSRAM, by GPIO42/43 (top row of the chip)
 P["U41"], P["C44"] = (47, 9.5, 0), (42, 9.5, 90)
 P["R50"], P["R51"] = (52.5, 9.0, 0), (52.5, 11.0, 0)
 
 # ---- right edge: HDMI above, USB-C below (nearer the fingers) ----------------------------
-# J2's front face (8.02 mm from its origin) on the board edge at x = 130; its signal pads
-# run down x = 118.56, pin 1 (D2+) at the top. U40's TMDS clamps (pins 15-23, east side)
-# face them in the same order. R41-R48, the HSTX series resistors, west of U40, stacked
-# the same way (R48, D2+, at the top): the HSTX bundle from the RP2354B (preroute.py) then
-# reaches them without a crossing.
-P["J2"] = (121.98, 21.5, 90)
-P["U40"] = (110.0, 20.1, 0)     # TMDS pins level with J2's, so the clamp-to-connector runs are near straight
-P["C41"], P["C42"], P["C43"] = (105.0, 27.0, 90), (108.0, 28.6, 0), (113.5, 28.6, 0)
-P["R49"] = (105.0, 13.0, 90)
+# J2's front face (7.994 mm from its origin) on the board edge at x = 130; its signal pads
+# run down x = 118.69, pin 1 (D2+) at the top, 0.5 mm pitch. U40, the TPD12S521, sits
+# against them: its pin rows are at the same pitch and in the connector's order, and with
+# U40 at y = 20.0 each TMDS and ground row (pins 35-24) is level with J2's pin of the same
+# function, so every TMDS line runs straight through U40 into J2. R41-R48, the HSTX series
+# resistors, west of U40, stacked the same way (R48, D2+, at the top): the HSTX bundle from
+# the RP2354B (preroute.py) reaches them, and they reach U40, without a crossing.
+P["J2"] = (130 - 7.994, 21.5, 90)
+P["U40"] = (112.3, 20.0, 0)
+# U40's supply pins (1, 2 top left; 38, 37 top right) get their 100 nF above it, R49 (LV
+# feed) beside C41; the DDC/HPD pull-ups below it, by the pins they serve (17-19 left,
+# 20-22 right).
+P["R49"], P["C42"], P["C41"] = (104.8, 13.0, 90), (106.6, 13.0, 90), (108.4, 13.0, 90)
+P["C43"], P["C45"] = (113.6, 12.6, 90), (115.3, 12.6, 90)
+P["R52"], P["R53"], P["R54"] = (106.0, 28.0, 90), (107.7, 28.0, 90), (109.4, 28.0, 90)
+P["R57"], P["R55"], P["R56"] = (112.6, 27.6, 90), (114.3, 27.6, 90), (116.0, 27.6, 90)
 for k in range(8):
     P[f"R{41 + k}"] = (100.5, 15.4 + 1.6 * (7 - k), 0)
 # USB-C as on v3 and the Megabank, mirrored to the right edge; VBUS's diode beside it
