@@ -1,6 +1,9 @@
 # Proposal: a PicoVideo HDMI board of its own
 
-**Status: proposal (21 December 2026), not decided.** It follows a discussion with
+**Status: designed (21 December 2026), not reviewed or ordered.** The KiCad project is in
+[`hardware/`](../hardware/README.md), and this document now matches it; where the design
+departed from the first proposal, the text says so. The firmware changes below are still
+to be done. The proposal follows a discussion with
 David about joining this project to the TS-2068 Megabank. The answer was to keep two
 boards. This one gets its own memory and its own PCB, and the Megabank stays a plain
 memory card. The parts were checked against JLCPCB's catalog on 2026-12-21.
@@ -13,7 +16,7 @@ connectors both go on the right edge.
 
 The firmware here runs on the OpenSpand card, which was made for other work. It does
 the job, and it passed the board test on a TS2068. A card made for video would add
-three things:
+four things:
 
 - **Memory for pictures.** Mode 9's two pages already take 192 KB of the RP2350's
   520 KB. More pages, tiles, sprites, fonts and decoded images need more room than
@@ -92,13 +95,25 @@ power-on. A program loads what it needs.
 
 A right-angle type-A receptacle is about 15 mm wide and opens to the right. The eight
 HSTX pins are **GPIO12–19**, as today. Each line gets a 270 Ω series resistor, as on
-many RP2350 DVI boards (open question 1; check what the OpenSpand card fits). Each pair goes to the
-connector as a 100 Ω differential pair, kept short on one layer over a solid ground
-plane.
+many RP2350 DVI boards (open question 1; check what the OpenSpand card fits).
+
+The first proposal kept the pairs short and on one layer. In the design they are
+75–76 mm from chip to connector, because the RP2354B stays where the family has it (see
+Board, below): about 58 mm on the bottom layer to the resistors, then 18 mm on the top
+layer, with two vias a line. The two lines of each pair run side by side and match
+within 0.5 mm. The tracks are 0.2 mm wide and 0.2 mm apart. On
+JLCPCB's JLC04161H-7628 stack-up (0.2104 mm from the outer copper to the planes) that
+calculates to 100–101 Ω a pair on the bottom layer. The top layer's 18 mm is higher: up to
+130 Ω where the lines fan in from the resistors, and 122–123 Ω from the TPD12S521 to the
+connector, whose pin order puts a ground track between the two lines of each pair. A
+simulation at 252 Mbit/s a line shows no meaningful difference from a uniform 100 Ω, so
+neither needs changing. It assumed the chip's drive strength and the stray capacitances,
+and left out the vias and cable loss, so the first board still has to be tried on real
+displays (open question 1).
 
 A **TPD12S521** sits between the RP2350 and the connector. It protects the four pairs
 from ESD (each line runs straight through it, in the connector's pin order) and feeds
-the connector's 5 V. It also shifts DDC (the display's I²C, for EDID) and HPD (hot-plug
+the connector's 5 V, which is always on: the chip has no enable pin. It also shifts DDC (the display's I²C, for EDID) and HPD (hot-plug
 detect) between 5 V and 3.3 V. (The first design used the TPD12S016, which TI marks
 not recommended for new designs.) With it, the firmware can:
 - read HPD, and only start HDMI when a display is attached, as it already follows
@@ -117,7 +132,7 @@ including the moment at power-on before its own supply is up.
 |---|---|---|---|
 | U1 | A0–A7, bus to board | tied (bus to board) | tied low, always on |
 | U2 | A8–A15, bus to board | tied (bus to board) | tied low, always on |
-| U3 | D0–D7, both ways | the `ANS` GPIO | a NOR gate: `NOR(BRD, ANS)` |
+| U3 | D0–D7, both ways | the `ANS` GPIO | a NOR gate, U5: `NOR(nRD_L, ANS)` |
 | U4 | /MREQ, /IORQ, /RD, /WR, /RESET, /M1, the Z80 clock, one spare (tied off) | tied (bus to board) | tied low, always on |
 
 **The data buffer.** The card mostly listens, and it answers only an `IN` from its
@@ -125,7 +140,7 @@ own ports, so U3 is set up for that:
 - U3's A side faces the board and its B side the bus, so DIR high drives the bus.
   DIR comes from one GPIO, `ANS`, which a 10 kΩ pull-down holds low (bus to board)
   through reset and whenever the chip is unpowered.
-- /OE comes from a **74LVC1G02GW** NOR gate (C353856) fed by the buffered /RD (`BRD`) and `ANS`.
+- /OE comes from a **74LVC1G02GW** NOR gate (C353856) fed by the buffered /RD (`nRD_L`) and `ANS`.
   Whenever /RD is high the buffer is on, bus to board, so the data of every write is
   already on the GPIOs before /WR falls, as it is on today's card. While the Z80
   reads from anything else, /RD is low and `ANS` is low, so the buffer is off and
@@ -153,7 +168,7 @@ tight. The card drives nothing else on the bus: no /WAIT, /INT, /NMI or /BE.
 | 12–19 | HSTX: three TMDS pairs and the clock | 8 |
 | 32 | `ANS`: answer an `IN` (U3's DIR and, through the NOR, its enable) | 1 |
 | 33–38 | /MREQ, /IORQ, /RD, /WR, /RESET, /M1 | 6 |
-| 39 | free | 1 |
+| 39 | free, on test pad TP4 | 0 |
 | 40 | the Z80 clock (the 2068's power detect), through U4 | 1 |
 | 41 | HPD, from the TPD12S521 | 1 |
 | 42, 43 | I²C1: the settings EEPROM | 2 |
@@ -165,8 +180,9 @@ tight. The card drives nothing else on the bus: no /WAIT, /INT, /NMI or /BE.
 The bus pins and HSTX are the OpenSpand card's, so the firmware moves over with only
 new pin definitions and `ANS`. The buffers settle the 5 V question: every GPIO,
 GPIO40–47 included, now sees only 3.3 V, so the Z80 clock can stay on GPIO40 (an ADC
-pin, which would not take 5 V) and `host_clock_running()` needs no change. GPIO39 is
-spare, for a test pad or for /RFSH or /INT through U4's spare slot later.
+pin, which would not take 5 V) and `host_clock_running()` needs no change. GPIO39 and
+GPIO46 are spare. GPIO39 comes out on a test pad, TP4, and could take /RFSH or /INT through
+U4's spare slot on a later revision.
 
 ## Parts (JLCPCB, 2026-12-21)
 
@@ -176,10 +192,10 @@ spare, for a test pad or for /RFSH or /INT through U4's spare slot later.
 | PSRAM, 8 MB QSPI | **APS6404L-3SQR-SN** (SOP-8) | C5333729 | 1,346 | $3.92 |
 | PSRAM, alternate | LY68L6400SLIT (same pinout) | C261881 | 553 | $1.86 |
 | Core supply, 1.2 V | ME6211C12M5G-N (SOT-23-5), as on the Megabank and OpenSpand | C236672 | 23,825 | $0.06 |
-| Crystal, 12 MHz | X322512MSB4SI (basic part, no loading fee) | C9002 | 389,065 | $0.09 |
-| HDMI receptacle, right angle | HDMI-019S; or BOOMELE HDMI-001 (C138388, 8,737 in stock, $0.24) | C111617 | 9,416 | $0.26 |
+| Crystal, 12 MHz | Abracon ABM8-272-T3 (10 pF load, with 15 pF capacitors), as on v3 and the Megabank | C20625731 | 7,121 | $0.39 |
+| HDMI receptacle, right angle | SOFNG HDMI-019S; or BOOMELE HDMI-001 (C138388, 8,737 in stock, $0.24), which would need its own footprint | C111617 | 9,416 | $0.26 |
 | HDMI ESD, DDC/HPD shift, connector 5 V | TPD12S521DBTR (TSSOP-38) | C126920 | 474 | $1.00 |
-| ESD, alternate (no level shift) | 2 × RClamp0524P | C40960 | 115,269 | $0.06 |
+| ESD, alternate (no level shift; not laid out) | 2 × RClamp0524P | C40960 | 115,269 | $0.06 |
 | Bus buffers | 4 × 74LVC245APW,118 (TSSOP-20), as on the Megabank | C6082 | 155,406 | $0.19 |
 | NOR gate, data-buffer enable | Nexperia 74LVC1G02GW,125 (TSSOP-5, the SOT-353 footprint), the same maker as the buffers | C353856 | 6,810 | $0.08 |
 | USB-C receptacle | HRO TYPE-C-31-M-12, as on the Megabank and v3 | C165948 | 205,785 | $0.19 |
@@ -188,9 +204,11 @@ spare, for a test pad or for /RFSH or /INT through U4's spare slot later.
 | HSTX series resistors | 8 × 270 Ω, 0603, UNI-ROYAL 0603WAF2700T5E (basic) | C22966 | 625,704 | $0.0016 |
 | Settings EEPROM | 24C32, I²C, as on the OpenSpand card: Microchip AT24C32D-SSHM-T (SOIC-8, 1.7–5.5 V) | C60583 | 31,541 | $0.32 |
 
-All but the crystal, the SS34s and the resistors are extended parts, at a $3 loading
+All but the SS34s and the resistors are extended parts, at a $3 loading
 fee each. Every LCSC number, stock count and single-unit price was checked on
-JLCPCB's parts pages on 2026-12-21. The EEPROM is a pick, not the OpenSpand card's
+JLCPCB's parts pages on 2026-12-21. The table covers the main parts; the full list, with
+the small passives and buttons, is `hardware/bom/`. The TPD12S521's stock is thin, so
+check it again when ordering. The EEPROM is a pick, not the OpenSpand card's
 own part, which was not checked; any 24C32 at the same I²C address works. The
 power sheet (USB-C, the SS34 diode-OR of edge 5 V and
 VBUS, the TLV1117 and the ME6211 for DVDD) is copied from the Megabank's.
@@ -204,19 +222,22 @@ VBUS, the TLV1117 and the ME6211 for DVDD) is copied from the Megabank's.
   is as the family uses it: seen from the top, fingers at the bottom, position 1 on
   the left.
 - **HDMI and USB-C on the right edge,** both opening to the right, between the two
-  right-hand holes (y from about 10 to 45 mm leaves 35 mm for a 15 mm HDMI receptacle
-  and a 9 mm USB-C). The right edge is clear of the tongue, which ends at x = 102 mm.
+  right-hand holes: HDMI at y 14–30 mm, USB-C below it at y 39–49 mm. The right edge is clear of the tongue, which ends at x = 102 mm.
   On the Megabank and v3 the USB-C is on the left edge; here it moves so both cables
   leave the same side. Check each connector's depth against the screw heads at
   x = 112–113.6 mm.
-- **The RP2354B goes on the right half,** near the HDMI receptacle, so the four HSTX
-  pairs stay a few centimetres long and on one layer. That moves the core circuit from
-  v3's place (U20 at (62, 26)), so its crystal, DVDD and decoupling move as one block
-  and the locked pre-routes in `preroute.py` need the same offset.
-- **The buffers along the tongue,** U1–U4 between the fingers and the RP2354B, as on
-  the Megabank.
-- **Four layers,** with ground and 3.3 V inside, as on the Megabank: the HDMI pairs
-  need the solid ground under them.
+- **The RP2354B stays where v3 and the Megabank have it** (U20 at (62, 26)), so their
+  crystal, DVDD and fan-out pre-routes carry over unchanged. The first proposal moved it
+  to the right half, near the HDMI receptacle, to keep the HSTX pairs short. That would
+  have meant redoing those pre-routes; the cost of staying is the longer pairs described
+  under HDMI.
+- **The PSRAM takes the Megabank's flash position,** by the chip's QSPI pins.
+- **The buffers along the tongue,** between the fingers and the RP2354B, as on the
+  Megabank: U3, U2 and U4 in a row over the fingers, with U1 above U2.
+- **Four layers,** with ground and 3.3 V inside, as on the Megabank. The top layer's part
+  of the HDMI pairs runs over the ground plane, and the bottom layer's over the 3.3 V
+  plane.
+- **No vias on the tongue,** where the connector's contacts slide.
 - **The generator pipeline** from the Megabank's `hardware/scripts` (schematic from
   Python, placement table, pre-routes, Freerouting, JLCPCB files), with the
   RP2350B core circuit and its pre-routes copied as the Megabank copied v3's.
@@ -240,7 +261,7 @@ compatibility list changes.
 
 ## Open questions
 
-1. **HSTX resistors:** 270 Ω is the DVI-board habit. An HDMI analyser, or at least a
+1. **HSTX resistors:** 270 Ω is the DVI-board habit. An HDMI analyzer, or at least a
    long cable and several displays, should confirm the eye before boards are ordered.
 2. **The Megabank's banks:** the card already ignores screen writes to chunks a
    Megabank bank owns. It could also copy Z80 writes to banks into the PSRAM, keeping
