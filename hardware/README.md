@@ -145,8 +145,9 @@ The OpenSpand card's, so today's firmware runs with new pin definitions only.
   slide over it. Freerouting once put one between two fingers, which DRC passed.
 - **Silkscreen** (`silk.py`): the front has labels for the connectors, buttons and test
   pads, pin 1 marks, the diodes' outlines and the end fingers' numbers. Reference
-  designators are on F.Fab only. The back has "TS-Pico v3" (`BACK_TITLE`) and the
-  Timex Sinclair logo (`art/`); its light parts are ink, so it needs a dark mask.
+  designators are on F.Fab only. The back has the PicoVideo "Hi-Def Monitor
+  Interface" badge and the Timex Sinclair logo (`art/`); their light parts are ink,
+  so they need a dark mask.
 
 ### The ERC warning
 
